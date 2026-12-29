@@ -1,0 +1,26 @@
+# RustSec advisories against Cargo.lock: daily, and on every change to the
+# dependency tree. A new advisory can appear for code nobody touched, so it
+# does not fail unrelated pull requests (ci.yml checks the rest of deny.toml);
+# a red run here is a dependency to update or an advisory to assess.
+name: Advisories
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  push:
+    branches: [main]
+    paths: [Cargo.lock, deny.toml]
+  pull_request:
+    paths: [Cargo.lock, deny.toml]
+  workflow_dispatch:
+
+jobs:
+  advisories:
+    name: cargo-deny advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command-arguments: advisories

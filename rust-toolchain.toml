@@ -1,0 +1,10 @@
+# The Rust release every build uses: local, CI, release and the Dockerfiles
+# (FROM rust:1.101.0-*). A new Rust release brings new clippy lints, and CI
+# runs clippy with -D warnings: pinned, that happens when this file is bumped,
+# in its own commit, not on a random push. Bump all of them together.
+#
+# The MSRV job overrides this with RUSTUP_TOOLCHAIN (rust-version, Cargo.toml).
+[toolchain]
+channel = "1.101.0"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

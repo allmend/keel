@@ -20,9 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      # The toolchain rust-toolchain.toml pins.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
 
       # Pingora's tree needs cmake (libz-ng-sys) and keel links OpenSSL for
       # X509 parsing. Both are usually present on the runner image; installing
@@ -33,19 +35,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install --assume-yes --no-install-recommends libssl-dev pkg-config cmake
 
+      - name: Formatting
+        run: cargo fmt --all --check
+
+      # --locked: test what Cargo.lock says, the same tree a release builds.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
   msrv:
     name: Rust 1.90 (rust-version)
     runs-on: ubuntu-latest
+    env:
+      # Over the rust-toolchain.toml pin: this job checks the oldest Rust.
+      RUSTUP_TOOLCHAIN: "1.90"
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@1.90
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Build dependencies
         run: |
@@ -54,7 +65,7 @@ jobs:
           sudo apt-get install --assume-yes --no-install-recommends libssl-dev pkg-config cmake
 
       - name: Check
-        run: cargo check --workspace --all-targets
+        run: cargo check --workspace --all-targets --locked
 
   deny:
     name: cargo-deny
@@ -62,8 +73,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Advisories, licenses and duplicate versions, as deny.toml says.
+      # Licenses, sources and duplicate versions, as deny.toml says: what
+      # this repository chooses. Advisories run in advisories.yml, because a
+      # new one fails without any change here.
       - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command-arguments: bans licenses sources
 
   e2e:
     name: end-to-end
@@ -74,7 +89,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The toolchain rust-toolchain.toml pins.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
 
       # Builds keel in Docker (tests/e2e/Dockerfile), then runs every stack
       # one at a time.

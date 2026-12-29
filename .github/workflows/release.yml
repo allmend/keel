@@ -13,6 +13,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A dry run from the Actions tab: every binary builds, nothing is
+  # published. Run it after a toolchain or Cross.toml change, before tagging.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -43,7 +46,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The toolchain rust-toolchain.toml pins.
+      - name: Rust toolchain
+        run: rustup toolchain install
 
       - name: Install cross
         uses: taiki-e/install-action@v2
@@ -96,9 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # The toolchain rust-toolchain.toml pins, with this job's target.
+      - name: Rust toolchain
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
 
       - name: Install cross
         if: matrix.cross
@@ -137,6 +142,7 @@ jobs:
   container:
     name: Container (ghcr.io)
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -187,6 +193,7 @@ jobs:
   release:
     name: GitHub Release
     needs: [build, keelctl, container]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -201,7 +208,7 @@ jobs:
       - name: Checksums
         run: |
           cd pkgs
-          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum -- *.tar.gz > SHA256SUMS
 
       - name: Release notes
         run: |
