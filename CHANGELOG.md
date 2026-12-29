@@ -11,9 +11,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 ## [0.28.1] — 2026-12-29
 
 The first complete release of 0.28: 0.28.0 was published as a container
-image only, without binaries or a release page. Keel behaves the same in
-both. Coming from 0.27.0, read the 0.28.0 section too: it has everything
-new, and three security fixes that are a reason to upgrade.
+image only, without binaries or a release page. Replace that image if you
+use `udp` listeners (see Fixed). Coming from 0.27.0, read the 0.28.0
+section too: it has everything new, and three security fixes that are a
+reason to upgrade.
 
 ### Changed
 
@@ -24,6 +25,10 @@ new, and three security fixes that are a reason to upgrade.
 
 - `keelctl` for macOS builds again. GitHub retired the build image it used,
   which stopped the 0.28.0 release before its binaries were published.
+- A worker replaced on push, reload or upgrade no longer exits before its UDP
+  listeners have handed over. In 0.28.0 flows could be lost, and a new worker
+  that heard nothing from the old one left datagrams unanswered for up to 90
+  seconds.
 
 ## [0.28.0] — 2026-12-29
 
