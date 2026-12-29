@@ -200,13 +200,13 @@ fn build_server_tls(
     key_pem: &str,
     ca_pem: &str,
 ) -> Result<Arc<rustls::ServerConfig>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::tls::install_default_provider();
 
     let mut roots = rustls::RootCertStore::empty();
     for c in CertificateDer::pem_slice_iter(ca_pem.as_bytes()).filter_map(|r| r.ok()) {
         roots.add(c).map_err(|e| anyhow::anyhow!("invalid control CA cert: {e}"))?;
     }
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), crate::tls::crypto_provider())
         .build()
         .map_err(|e| anyhow::anyhow!("client verifier: {e}"))?;
 
@@ -214,7 +214,8 @@ fn build_server_tls(
         CertificateDer::pem_slice_iter(cert_pem.as_bytes()).filter_map(|r| r.ok()).collect();
     let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).ok().context("missing control server key")?;
 
-    let cfg = rustls::ServerConfig::builder()
+    let cfg = rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_client_cert_verifier(verifier)
         .with_single_cert(cert_chain, key)?;
     Ok(Arc::new(cfg))

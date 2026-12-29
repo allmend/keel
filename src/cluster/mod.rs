@@ -293,15 +293,15 @@ fn build_client_tls(
     node_key_pem: &str,
     ca_cert_pem: &str,
 ) -> Result<Arc<rustls::ClientConfig>> {
-    // Install ring as the process-default crypto provider (idempotent).
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::tls::install_default_provider();
 
     let mut root_store = rustls::RootCertStore::empty();
     for c in parse_certs(ca_cert_pem) {
         root_store.add(c).map_err(|e| anyhow::anyhow!("invalid CA cert: {e}"))?;
     }
 
-    let cfg = rustls::ClientConfig::builder()
+    let cfg = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(root_store)
         .with_client_auth_cert(
             parse_certs(node_cert_pem),
@@ -316,17 +316,21 @@ fn build_server_tls(
     node_key_pem: &str,
     ca_cert_pem: &str,
 ) -> Result<Arc<rustls::ServerConfig>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::tls::install_default_provider();
 
     let mut root_store = rustls::RootCertStore::empty();
     for c in parse_certs(ca_cert_pem) {
         root_store.add(c).map_err(|e| anyhow::anyhow!("invalid CA cert: {e}"))?;
     }
 
-    let verifier =
-        rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store)).build()?;
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(root_store),
+        crate::tls::crypto_provider(),
+    )
+    .build()?;
 
-    let cfg = rustls::ServerConfig::builder()
+    let cfg = rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_client_cert_verifier(verifier)
         .with_single_cert(
             parse_certs(node_cert_pem),

@@ -17,6 +17,25 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::{info, warn};
 
+// Crypto provider
+
+/// The crypto provider every rustls config in keel is built with: ring.
+///
+/// rustls 0.23.48 deprecated ring's provider because it has no post-quantum
+/// key exchange; this is the one place that still names it, so moving to
+/// another provider is a change here and nowhere else.
+#[allow(deprecated)]
+pub fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    static PROVIDER: std::sync::OnceLock<Arc<rustls::crypto::CryptoProvider>> = std::sync::OnceLock::new();
+    PROVIDER.get_or_init(|| Arc::new(rustls::crypto::ring::default_provider())).clone()
+}
+
+/// Make [`crypto_provider`] the process default, for the rustls users that
+/// build their own configs (Pingora's listeners, instant-acme). Idempotent.
+pub fn install_default_provider() {
+    let _ = rustls::crypto::CryptoProvider::install_default((*crypto_provider()).clone());
+}
+
 // Cert store
 
 #[derive(Clone)]
@@ -110,13 +129,11 @@ impl CertStore {
         alpn: &[&str],
         resolver: Arc<dyn ResolvesServerCert>,
     ) -> anyhow::Result<Arc<rustls::ServerConfig>> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let mut cfg = rustls::ServerConfig::builder_with_protocol_versions(&[
-            &rustls::version::TLS12,
-            &rustls::version::TLS13,
-        ])
-        .with_no_client_auth()
-        .with_cert_resolver(resolver);
+        install_default_provider();
+        let mut cfg = rustls::ServerConfig::builder_with_provider(crypto_provider())
+            .with_protocol_versions(&[&rustls::version::TLS12, &rustls::version::TLS13])?
+            .with_no_client_auth()
+            .with_cert_resolver(resolver);
         cfg.alpn_protocols = alpn.iter().map(|p| p.as_bytes().to_vec()).collect();
         Ok(Arc::new(cfg))
     }
@@ -243,9 +260,11 @@ pub fn peer_common_name(conn: &rustls::ServerConnection) -> Option<String> {
 /// encryption without backend authentication, the default for
 /// re-encrypting TCP listeners and for TLS health probes.
 pub fn insecure_client_config() -> Arc<rustls::ClientConfig> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_default_provider();
     Arc::new(
-        rustls::ClientConfig::builder()
+        rustls::ClientConfig::builder_with_provider(crypto_provider())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default protocol versions")
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoVerify))
             .with_no_client_auth(),
@@ -255,7 +274,7 @@ pub fn insecure_client_config() -> Arc<rustls::ClientConfig> {
 /// Client configuration that verifies backend certificates against the
 /// system trust store plus an optional PEM bundle of extra CAs.
 pub fn verifying_client_config(extra_ca_pem: Option<&[u8]>) -> anyhow::Result<Arc<rustls::ClientConfig>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_default_provider();
     let mut roots = rustls::RootCertStore::empty();
     let native = rustls_native_certs::load_native_certs();
     for e in &native.errors {
@@ -270,7 +289,8 @@ pub fn verifying_client_config(extra_ca_pem: Option<&[u8]>) -> anyhow::Result<Ar
         roots.add_parsable_certificates(extra);
     }
     Ok(Arc::new(
-        rustls::ClientConfig::builder()
+        rustls::ClientConfig::builder_with_provider(crypto_provider())
+            .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth(),
     ))
@@ -312,7 +332,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerify {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        crypto_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }

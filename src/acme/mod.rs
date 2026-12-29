@@ -145,7 +145,7 @@ impl pingora::services::background::BackgroundService for AcmeService {
     async fn start(&self, mut shutdown: pingora::server::ShutdownWatch) {
         // instant-acme's rustls needs a process-default crypto provider; in
         // standalone mode nothing else installs one (idempotent).
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::tls::install_default_provider();
 
         // Mirror the replicated challenge map into the challenge directory,
         // so THIS node answers HTTP-01 requests for orders the leader started.

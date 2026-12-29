@@ -163,12 +163,18 @@ fn main() -> Result<()> {
     }
 }
 
+/// The crypto provider every rustls config here is built with: ring.
+/// rustls 0.23.48 deprecated ring's provider because it has no post-quantum
+/// key exchange; keel's own `tls::crypto_provider` makes the same choice.
+#[allow(deprecated)]
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 /// The fixed TLS identity of every Keel remote control listener.
 const SERVER_NAME: &str = "keel-control";
 
 fn connect(kc: &Keelconfig) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-
     let mut roots = rustls::RootCertStore::empty();
     for cert in CertificateDer::pem_slice_iter(kc.ca_cert.as_bytes()) {
         let cert = cert.context("invalid ca_cert in keelconfig")?;
@@ -180,7 +186,9 @@ fn connect(kc: &Keelconfig) -> Result<rustls::StreamOwned<rustls::ClientConnecti
         .context("invalid client_cert in keelconfig")?;
     let client_key = PrivateKeyDer::from_pem_slice(kc.client_key.as_bytes()).context("invalid client_key in keelconfig")?;
 
-    let tls_config = rustls::ClientConfig::builder()
+    let tls_config = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()
+        .context("build TLS client config")?
         .with_root_certificates(roots)
         .with_client_auth_cert(client_certs, client_key)
         .context("build TLS client config")?;

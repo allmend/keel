@@ -584,7 +584,7 @@ fn accept_any(alpn: &[&[u8]]) -> Result<rustls::ClientConfig> {
         }
     }
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crypto_provider();
     let mut config = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()?
         .dangerous()
@@ -614,6 +614,14 @@ pub fn served_certificate(addr: SocketAddr, sni: &str) -> Result<Vec<u8>> {
     let tls = tls_connect(addr, sni, &[])?;
     let leaf = tls.conn.peer_certificates().and_then(|c| c.first()).context("no certificate served")?;
     Ok(leaf.as_ref().to_vec())
+}
+
+/// The crypto provider every rustls config here is built with: ring.
+/// rustls 0.23.48 deprecated ring's provider because it has no post-quantum
+/// key exchange; keel's own `tls::crypto_provider` makes the same choice.
+#[allow(deprecated)]
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 // Control protocol (keelctl's mTLS)
@@ -649,13 +657,13 @@ impl Control {
         endpoint: SocketAddr,
         client_cert: bool,
     ) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-
         let mut roots = rustls::RootCertStore::empty();
         for cert in rustls_pemfile::certs(&mut Cursor::new(self.kc.ca_cert.as_bytes())) {
             roots.add(cert?)?;
         }
-        let builder = rustls::ClientConfig::builder().with_root_certificates(roots);
+        let builder = rustls::ClientConfig::builder_with_provider(crypto_provider())
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(roots);
         let config = if client_cert {
             let certs = rustls_pemfile::certs(&mut Cursor::new(self.kc.client_cert.as_bytes()))
                 .collect::<Result<Vec<_>, _>>()?;

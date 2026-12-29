@@ -86,9 +86,10 @@ mod tests {
     }
 
     async fn tls_server(expired: bool) -> SocketAddr {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let (cert, key) = self_signed(expired);
-        let cfg = rustls::ServerConfig::builder()
+        let cfg = rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_no_client_auth()
             .with_single_cert(
                 vec![CertificateDer::from(cert)],
