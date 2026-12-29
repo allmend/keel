@@ -4,7 +4,8 @@
 # The cargo registry and target directory are cache mounts, so a rebuild after
 # a change compiles only what changed.
 
-FROM rust:1-bookworm AS builder
+# Rust as rust-toolchain.toml pins it; bump them together.
+FROM rust:1.101.0-bookworm AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libssl-dev pkg-config cmake \

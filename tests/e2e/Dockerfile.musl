@@ -1,7 +1,8 @@
 # A static MUSL keel for the release image test: the binary only, exported
 # with `docker build --output`. Debug profile, vendored OpenSSL, as release.yml
 # builds it apart from the profile.
-FROM rust:1-alpine AS builder
+# Rust as rust-toolchain.toml pins it; bump them together.
+FROM rust:1.101.0-alpine AS builder
 RUN apk add --no-cache musl-dev perl make cmake g++ linux-headers
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./

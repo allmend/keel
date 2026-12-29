@@ -99,6 +99,8 @@ pub struct Region {
 // bytes, which are written once before they are published with Release and
 // never written again.
 unsafe impl Send for Region {}
+// SAFETY: as for Send: shared access goes through atomics or through records
+// that are immutable once published.
 unsafe impl Sync for Region {}
 
 impl Region {
@@ -265,6 +267,7 @@ fn memfd(len: usize) -> io::Result<Option<std::os::fd::OwnedFd>> {
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: memfd_create just returned this fd and nothing else holds it.
         let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
         // SAFETY: sizing the file we own.
         if unsafe { libc::ftruncate(std::os::fd::AsRawFd::as_raw_fd(&fd), len as libc::off_t) } != 0 {
@@ -351,15 +354,22 @@ mod tests {
     fn a_forked_child_writes_where_the_parent_reads() {
         let r = small();
         let c = r.series(b"shared", 1).unwrap();
+        // SAFETY: the test harness runs other tests on other threads, so the
+        // child may only do what is safe after fork in a threaded process.
+        // It does: atomics and copies into the mapped region, no allocation
+        // or lock, then _exit.
         match unsafe { libc::fork() } {
             0 => {
                 let added = r.series(b"from child", 1).unwrap();
                 r.cell(1, c).fetch_add(7, Ordering::Relaxed);
                 r.cell(1, added).fetch_add(1, Ordering::Relaxed);
+                // SAFETY: _exit is async-signal-safe and skips atexit hooks
+                // and the parent's buffered output.
                 unsafe { libc::_exit(0) };
             }
             pid => {
                 let mut status = 0;
+                // SAFETY: waits for the child forked above; status is ours.
                 unsafe { libc::waitpid(pid, &mut status, 0) };
             }
         }

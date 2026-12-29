@@ -1112,6 +1112,9 @@ fn spawn_control(
     // The master never waits on the control worker: a message it cannot
     // take right now is dropped rather than stalling supervision.
     link.set_nonblocking(true)?;
+    // SAFETY: the master starts no threads, so the child is a copy of a
+    // single-threaded process and may run any code, not only
+    // async-signal-safe functions.
     match unsafe { fork() }? {
         ForkResult::Parent { child } => {
             drop(child_end);
@@ -1155,6 +1158,7 @@ fn spawn_worker(
     accounts: Option<&Accounts>,
     private: &[RawFd],
 ) -> Result<Pid> {
+    // SAFETY: as for the control worker: the master starts no threads.
     match unsafe { fork() }? {
         ForkResult::Parent { child } => Ok(child),
         ForkResult::Child => {
@@ -1232,6 +1236,8 @@ fn install_signal_handlers() -> Result<()> {
     // the default action and orphan its children, which keep serving.
     let shutdown = SigAction::new(SigHandler::Handler(handle_shutdown), SaFlags::SA_RESTART, SigSet::empty());
     let sighup = SigAction::new(SigHandler::Handler(handle_sighup), SaFlags::SA_RESTART, SigSet::empty());
+    // SAFETY: every handler only stores to an atomic, which is
+    // async-signal-safe; SIG_IGN runs no code at all.
     unsafe {
         signal::sigaction(Signal::SIGTERM, &shutdown)?;
         signal::sigaction(Signal::SIGINT, &shutdown)?;

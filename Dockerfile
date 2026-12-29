@@ -1,5 +1,6 @@
 #  Build stage
-FROM rust:1-bookworm AS builder
+# Rust as rust-toolchain.toml pins it; bump them together.
+FROM rust:1.101.0-bookworm AS builder
 
 WORKDIR /build
 

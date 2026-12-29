@@ -6,6 +6,9 @@ rust-version = "1.90"
 publish = false
 description = "End-to-end tests: keel in containers, driven over the control protocol"
 
+[lints]
+workspace = true
+
 [dependencies]
 keel-control = { path = "../../crates/keel-control" }
 anyhow = "1"
