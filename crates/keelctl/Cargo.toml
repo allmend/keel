@@ -7,6 +7,9 @@ authors = ["Allmend Contributors"]
 license = "Apache-2.0"
 description = "Remote control CLI for Keel clusters and standalone nodes (mTLS)"
 
+[lints]
+workspace = true
+
 [dependencies]
 keel-control = { path = "../keel-control" }
 anyhow = "1"

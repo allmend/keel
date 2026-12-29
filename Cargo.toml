@@ -1,6 +1,19 @@
 [workspace]
 members = ["crates/keel-control", "crates/keelctl", "tests/e2e"]
 
+# One set of lint rules for every crate (each has `[lints] workspace = true`).
+# "warn" so work in progress still builds; CI's clippy -D warnings fails them.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+# Every unsafe block says why it is sound, in a // SAFETY: comment.
+undocumented_unsafe_blocks = "warn"
+# Debugging and placeholder leftovers.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
 [package]
 name = "keel"
 version = "0.28.0"
@@ -76,6 +89,9 @@ instant-acme = { version = "0.8.5", default-features = false, features = ["ring"
 hcl-edit = "0.10"
 serde_path_to_error = "0.1"
 hcl-rs = "0.20"
+
+[lints]
+workspace = true
 
 [features]
 default = []
