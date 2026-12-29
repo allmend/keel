@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- `keelctl` binaries for Intel Macs (`macos_x86_64`); 0.28.1 is the last
+  release with one. Apple silicon stays supported.
+
 ## [0.28.1] — 2026-12-29
 
 The first complete release of 0.28: 0.28.0 was published as a container

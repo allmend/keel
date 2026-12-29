@@ -1,6 +1,6 @@
 # keelctl
 
-`keelctl` runs the `keel` client commands against a node or cluster over TCP with mTLS. Binaries for Linux, macOS and FreeBSD.
+`keelctl` runs the `keel` client commands against a node or cluster over TCP with mTLS. Binaries for Linux (x86_64, arm64), macOS (Apple silicon) and FreeBSD (x86_64).
 
 ## Security
 
