@@ -267,6 +267,7 @@ fn memfd(len: usize) -> io::Result<Option<std::os::fd::OwnedFd>> {
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: memfd_create just returned this fd and nothing else holds it.
         let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
         // SAFETY: sizing the file we own.
         if unsafe { libc::ftruncate(std::os::fd::AsRawFd::as_raw_fd(&fd), len as libc::off_t) } != 0 {
