@@ -8,6 +8,23 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.28.1] — 2026-12-29
+
+The first complete release of 0.28: 0.28.0 was published as a container
+image only, without binaries or a release page. Keel behaves the same in
+both. Coming from 0.27.0, read the 0.28.0 section too: it has everything
+new, and three security fixes that are a reason to upgrade.
+
+### Changed
+
+- Release binaries and the container image are built with a pinned Rust
+  version, 1.101.0, instead of the newest one on the day.
+
+### Fixed
+
+- `keelctl` for macOS builds again. GitHub retired the build image it used,
+  which stopped the 0.28.0 release before its binaries were published.
+
 ## [0.28.0] — 2026-12-29
 
 ### Security
@@ -1267,7 +1284,8 @@ missing features listed under Known Limitations below.
 
 ---
 
-[Unreleased]: https://github.com/allmend/keel/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/allmend/keel/compare/v0.28.1...HEAD
+[0.28.1]: https://github.com/allmend/keel/compare/v0.28.0...v0.28.1
 [0.28.0]: https://github.com/allmend/keel/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/allmend/keel/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/allmend/keel/compare/v0.25.0...v0.26.0
