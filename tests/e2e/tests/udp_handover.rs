@@ -92,9 +92,12 @@ fn a_flow_keeps_its_backend_and_socket_across_new_workers() -> Result<()> {
     })?;
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(ask(&stack)?, before, "after the switch: the same backend, from the same socket");
-    // The old worker logs once the new one has taken the flows.
-    wait_until("the hand-over logged", Duration::from_secs(10), || {
-        Ok(stack.logs("keel")?.contains("udp: flows handed to the new worker").then_some(()))
-    })?;
+    // Both replaced workers report to their successor, the one without a flow
+    // too: a successor that hears nothing serves no datagram until it gives up.
+    for line in ["udp: flows handed to the new worker", "udp: took over the replaced worker's flows"] {
+        wait_until(&format!("two workers logging {line:?}"), Duration::from_secs(10), || {
+            Ok((stack.logs("keel")?.matches(line).count() == 2).then_some(()))
+        })?;
+    }
     Ok(())
 }

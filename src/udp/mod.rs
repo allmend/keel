@@ -455,6 +455,7 @@ impl UdpProxyService {
 #[async_trait]
 impl BackgroundService for UdpProxyService {
     async fn start(&self, mut shutdown: ShutdownWatch) {
+        let _hand_over = crate::drain::HandOver::new();
         let bound = match self.socket.as_ref() {
             Some(s) => s.try_clone(),
             None => bind_reuseport(&self.address),
