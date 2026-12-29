@@ -8,6 +8,8 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-29
+
 ### Security
 
 - A pushed or replicated config whose file names leave the config directory
@@ -46,6 +48,8 @@ Versioning: [Semantic Versioning](https://semver.org/).
 - Pools reload live: pools and backends added or removed, weights,
   algorithms, `health_check`, `passive`, timeouts and `retry`. Open
   connections are untouched; what stays keeps its state; what goes drains.
+- Dependencies updated, among them pingora, tokio, rustls 0.23.49, nix 0.32,
+  redb 5 and hcl-edit 0.10.
 
 ## [0.27.0] — 2026-10-21
 
@@ -1262,7 +1266,8 @@ missing features listed under Known Limitations below.
 
 ---
 
-[Unreleased]: https://github.com/allmend/keel/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/allmend/keel/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/allmend/keel/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/allmend/keel/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/allmend/keel/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/allmend/keel/compare/v0.24.0...v0.25.0
