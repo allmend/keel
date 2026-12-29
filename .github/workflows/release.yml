@@ -88,6 +88,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # keelctl has no pingora/OpenSSL dependency, so it builds for platforms
     # where full keel cannot (FreeBSD) and as tiny static binaries.
+    # macos-latest, not a pinned image: GitHub retires macOS images (macos-14
+    # failed the v0.28.0 release), and the Rust version is pinned on its own.
     strategy:
       fail-fast: false
       matrix:
@@ -95,8 +97,8 @@ jobs:
           - { name: linux_x86_64,   os: ubuntu-latest, target: x86_64-unknown-linux-musl,  cross: true }
           - { name: linux_arm64,    os: ubuntu-latest, target: aarch64-unknown-linux-musl, cross: true }
           - { name: freebsd_x86_64, os: ubuntu-latest, target: x86_64-unknown-freebsd,     cross: true }
-          - { name: macos_arm64,    os: macos-14,      target: aarch64-apple-darwin,       cross: false }
-          - { name: macos_x86_64,   os: macos-14,      target: x86_64-apple-darwin,        cross: false }
+          - { name: macos_arm64,    os: macos-latest,  target: aarch64-apple-darwin,       cross: false }
+          - { name: macos_x86_64,   os: macos-latest,  target: x86_64-apple-darwin,        cross: false }
     continue-on-error: ${{ matrix.name == 'freebsd_x86_64' }}
     steps:
       - uses: actions/checkout@v7
