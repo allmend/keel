@@ -85,7 +85,12 @@ pub fn config_files(files: &FileSet) -> Result<Vec<(&str, &str)>> {
     }
     let root = files.get(ROOT_FILE).with_context(|| format!("the config directory has no {ROOT_FILE}"))?;
     let mut out = vec![(ROOT_FILE, root.as_str())];
-    out.extend(files.iter().filter(|(p, _)| p.ends_with(".hcl") && p.as_str() != ROOT_FILE).map(|(p, t)| (p.as_str(), t.as_str())));
+    out.extend(
+        files
+            .iter()
+            .filter(|(p, _)| p.ends_with(".hcl") && p.as_str() != ROOT_FILE)
+            .map(|(p, t)| (p.as_str(), t.as_str())),
+    );
     Ok(out)
 }
 
@@ -307,16 +312,22 @@ impl Config {
                     }
                     ProbeConfig::Dns { query, record, expect, .. } => {
                         let labels: Vec<&str> = query.trim_end_matches('.').split('.').collect();
-                        if query.is_empty() || labels.iter().any(|l| l.is_empty() || l.len() > 63) || query.len() > 253 {
+                        if query.is_empty() || labels.iter().any(|l| l.is_empty() || l.len() > 63) || query.len() > 253
+                        {
                             anyhow::bail!("pool '{name}': health_check.query '{query}' is not a valid DNS name");
                         }
                         if let Some(e) = expect {
-                            let ip: std::net::IpAddr = e
-                                .parse()
-                                .map_err(|_| anyhow::anyhow!("pool '{name}': health_check.expect '{e}' is not an IP address"))?;
-                            let family_ok = matches!((record, ip), (DnsRecord::A, std::net::IpAddr::V4(_)) | (DnsRecord::Aaaa, std::net::IpAddr::V6(_)));
+                            let ip: std::net::IpAddr = e.parse().map_err(|_| {
+                                anyhow::anyhow!("pool '{name}': health_check.expect '{e}' is not an IP address")
+                            })?;
+                            let family_ok = matches!(
+                                (record, ip),
+                                (DnsRecord::A, std::net::IpAddr::V4(_)) | (DnsRecord::Aaaa, std::net::IpAddr::V6(_))
+                            );
                             if !family_ok {
-                                anyhow::bail!("pool '{name}': health_check.expect '{e}' does not match record type {record:?}");
+                                anyhow::bail!(
+                                    "pool '{name}': health_check.expect '{e}' does not match record type {record:?}"
+                                );
                             }
                         }
                     }
@@ -326,12 +337,12 @@ impl Config {
         }
         if let Some(remote) = self.control.as_ref().and_then(|c| c.remote.as_ref()) {
             for cidr in &remote.allow {
-                cidr.parse::<ipnet::IpNet>().map_err(|e| {
-                    anyhow::anyhow!("control.remote.allow: invalid CIDR '{cidr}': {e}")
-                })?;
+                cidr.parse::<ipnet::IpNet>()
+                    .map_err(|e| anyhow::anyhow!("control.remote.allow: invalid CIDR '{cidr}': {e}"))?;
             }
         }
-        crate::cache::parse_size(&self.keel.max_header_size).map_err(|e| anyhow::anyhow!("keel.max_header_size: {e}"))?;
+        crate::cache::parse_size(&self.keel.max_header_size)
+            .map_err(|e| anyhow::anyhow!("keel.max_header_size: {e}"))?;
         if self.keel.udp_max_flows == 0 {
             anyhow::bail!("keel.udp_max_flows must be at least 1");
         }
@@ -364,13 +375,17 @@ impl Config {
                 _ => {}
             }
             if matches!(l.protocol, Protocol::Http | Protocol::Https) && !(l.allow.is_empty() && l.deny.is_empty()) {
-                anyhow::bail!("{id}: allow and deny apply to tcp and udp listeners; HTTP takes them on the vhost or route");
+                anyhow::bail!(
+                    "{id}: allow and deny apply to tcp and udp listeners; HTTP takes them on the vhost or route"
+                );
             }
             crate::access::AccessList::new(&l.allow, &l.deny).map_err(|e| anyhow::anyhow!("{id}: {e}"))?;
             if l.protocol != Protocol::Tcp && l.idle_timeout.is_some() {
                 anyhow::bail!("{id}: idle_timeout applies to tcp listeners; UDP has keel.udp_flow_timeout");
             }
-            if l.protocol != Protocol::Tcp && (l.tls_mode != TlsMode::Passthrough || l.tls_host.is_some() || l.tls_verify || l.tls_ca.is_some()) {
+            if l.protocol != Protocol::Tcp
+                && (l.tls_mode != TlsMode::Passthrough || l.tls_host.is_some() || l.tls_verify || l.tls_ca.is_some())
+            {
                 anyhow::bail!("{id}: tls_mode, tls_host, tls_verify and tls_ca apply to tcp listeners only");
             }
             if l.protocol == Protocol::Tcp {
@@ -382,7 +397,10 @@ impl Config {
                     }
                     TlsMode::Terminate | TlsMode::Reencrypt => {
                         let Some(host) = &l.tls_host else {
-                            anyhow::bail!("{id}: tls_mode {:?} needs tls_host (a certificate block or a vhost with tls)", l.tls_mode);
+                            anyhow::bail!(
+                                "{id}: tls_mode {:?} needs tls_host (a certificate block or a vhost with tls)",
+                                l.tls_mode
+                            );
                         };
                         let known = self.certificates.iter().any(|c| &c.host == host)
                             || self.vhosts.iter().any(|v| &v.host == host && v.tls.is_some());
@@ -402,20 +420,13 @@ impl Config {
         for vhost in &self.vhosts {
             if let Some(action) = &vhost.default_action {
                 if vhost.pool.is_some() || !vhost.routes.is_empty() {
-                    anyhow::bail!(
-                        "vhost '{}': default_action excludes pool and routes",
-                        vhost.host
-                    );
+                    anyhow::bail!("vhost '{}': default_action excludes pool and routes", vhost.host);
                 }
                 match (&action.redirect, action.status) {
-                    (Some(_), Some(_)) => anyhow::bail!(
-                        "vhost '{}': default_action takes redirect OR status, not both",
-                        vhost.host
-                    ),
-                    (None, None) => anyhow::bail!(
-                        "vhost '{}': default_action requires redirect or status",
-                        vhost.host
-                    ),
+                    (Some(_), Some(_)) => {
+                        anyhow::bail!("vhost '{}': default_action takes redirect OR status, not both", vhost.host)
+                    }
+                    (None, None) => anyhow::bail!("vhost '{}': default_action requires redirect or status", vhost.host),
                     (Some(url), None) => {
                         if !url.starts_with("http://") && !url.starts_with("https://") {
                             anyhow::bail!(
@@ -424,10 +435,7 @@ impl Config {
                             );
                         }
                         if action.body.is_some() {
-                            anyhow::bail!(
-                                "vhost '{}': default_action.body is only valid with status",
-                                vhost.host
-                            );
+                            anyhow::bail!("vhost '{}': default_action.body is only valid with status", vhost.host);
                         }
                     }
                     (None, Some(s)) => {
@@ -441,15 +449,21 @@ impl Config {
                 }
             }
             for cidr in vhost.forwarded_headers.iter().flat_map(|f| &f.trusted_proxies) {
-                cidr.parse::<ipnet::IpNet>()
-                    .map_err(|e| anyhow::anyhow!("vhost '{}': forwarded_headers.trusted_proxies: invalid CIDR '{cidr}': {e}", vhost.host))?;
+                cidr.parse::<ipnet::IpNet>().map_err(|e| {
+                    anyhow::anyhow!(
+                        "vhost '{}': forwarded_headers.trusted_proxies: invalid CIDR '{cidr}': {e}",
+                        vhost.host
+                    )
+                })?;
             }
-            crate::access::AccessList::new(&vhost.allow, &vhost.deny).map_err(|e| anyhow::anyhow!("vhost '{}': {e}", vhost.host))?;
+            crate::access::AccessList::new(&vhost.allow, &vhost.deny)
+                .map_err(|e| anyhow::anyhow!("vhost '{}': {e}", vhost.host))?;
             let sizes = std::iter::once((vhost.max_body_size.as_ref(), String::new()))
                 .chain(vhost.routes.iter().map(|r| (r.max_body_size.as_ref(), format!(" route '{}'", r.path))));
             for (size, route) in sizes {
                 if let Some(size) = size {
-                    crate::cache::parse_size(size).map_err(|e| anyhow::anyhow!("vhost '{}'{route}: max_body_size: {e}", vhost.host))?;
+                    crate::cache::parse_size(size)
+                        .map_err(|e| anyhow::anyhow!("vhost '{}'{route}: max_body_size: {e}", vhost.host))?;
                 }
             }
             for r in &vhost.routes {
@@ -457,7 +471,10 @@ impl Config {
                     .map_err(|e| anyhow::anyhow!("vhost '{}': route '{}': {e}", vhost.host, r.path))?;
             }
             if vhost.pool.is_some() && !vhost.routes.is_empty() {
-                anyhow::bail!("vhost '{}': pool and route blocks exclude each other; add route \"/\" instead", vhost.host);
+                anyhow::bail!(
+                    "vhost '{}': pool and route blocks exclude each other; add route \"/\" instead",
+                    vhost.host
+                );
             }
             if let Some(pool) = &vhost.pool {
                 if !self.pools.contains_key(pool) {
@@ -472,7 +489,9 @@ impl Config {
                 if !self.pools.contains_key(&route.pool) {
                     anyhow::bail!(
                         "vhost '{}' route '{}' references unknown pool '{}'",
-                        vhost.host, route.path, route.pool
+                        vhost.host,
+                        route.path,
+                        route.pool
                     );
                 }
             }
@@ -485,16 +504,10 @@ impl Config {
                         );
                     }
                     if vhost.host.contains('*') {
-                        anyhow::bail!(
-                            "vhost '{}': ACME cannot issue wildcard certificates",
-                            vhost.host
-                        );
+                        anyhow::bail!("vhost '{}': ACME cannot issue wildcard certificates", vhost.host);
                     }
                 } else if tls.cert.is_none() || tls.key.is_none() {
-                    anyhow::bail!(
-                        "vhost '{}': tls requires cert and key paths (or acme)",
-                        vhost.host
-                    );
+                    anyhow::bail!("vhost '{}': tls requires cert and key paths (or acme)", vhost.host);
                 }
             }
         }
@@ -539,7 +552,10 @@ impl Config {
     fn check_port_collisions(&self) -> Result<()> {
         use std::net::SocketAddr;
         let own = [
-            ("control.remote.address", self.control.as_ref().and_then(|c| c.remote.as_ref()).map(|r| r.address.as_str())),
+            (
+                "control.remote.address",
+                self.control.as_ref().and_then(|c| c.remote.as_ref()).map(|r| r.address.as_str()),
+            ),
             ("cluster.addr", self.cluster.as_ref().map(|c| c.addr.as_str())),
         ];
         for (field, address) in own {
@@ -609,9 +625,7 @@ impl Config {
     }
 
     fn validate_acme(&self) -> Result<()> {
-        let issuer_defined = |name: &str| {
-            self.acme.as_ref().is_some_and(|a| a.issuers.contains_key(name))
-        };
+        let issuer_defined = |name: &str| self.acme.as_ref().is_some_and(|a| a.issuers.contains_key(name));
 
         // Issuer references must exist ("default" may be implicit).
         for vhost in &self.vhosts {
@@ -629,14 +643,12 @@ impl Config {
             if !issuer_defined(&cert.issuer) && cert.issuer != DEFAULT_ISSUER {
                 anyhow::bail!(
                     "certificates '{}': references issuer '{}', which is not defined under acme.issuers",
-                    cert.host, cert.issuer
+                    cert.host,
+                    cert.issuer
                 );
             }
             if cert.host.contains('*') {
-                anyhow::bail!(
-                    "certificates '{}': ACME cannot issue wildcard certificates",
-                    cert.host
-                );
+                anyhow::bail!("certificates '{}': ACME cannot issue wildcard certificates", cert.host);
             }
         }
 
@@ -645,9 +657,7 @@ impl Config {
                 .with_context(|| format!("acme.renew_before '{}'", acme.renew_before))?;
             for (name, issuer) in &acme.issuers {
                 if let Some(rb) = &issuer.renew_before {
-                    RenewBefore::parse(rb).with_context(|| {
-                        format!("acme.issuers.{name}.renew_before '{rb}'")
-                    })?;
+                    RenewBefore::parse(rb).with_context(|| format!("acme.issuers.{name}.renew_before '{rb}'"))?;
                 }
             }
         }
@@ -806,7 +816,9 @@ impl Default for KeelConfig {
     }
 }
 
-fn default_state_dir() -> String { "/var/lib/keel".into() }
+fn default_state_dir() -> String {
+    "/var/lib/keel".into()
+}
 
 impl KeelConfig {
     /// Where the control CA lives: `ca.crt` / `ca.key` under the state directory.
@@ -817,28 +829,53 @@ impl KeelConfig {
     /// The directory holding the instance control socket; also the workers'
     /// sockets and the HTTP-01 challenge tokens, below it.
     pub fn runtime_dir(&self) -> PathBuf {
-        Path::new(&self.control_socket).parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("/var/run/keel"))
+        Path::new(&self.control_socket)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("/var/run/keel"))
     }
 }
-fn default_config_dir() -> String { "/etc/keel/config".into() }
+fn default_config_dir() -> String {
+    "/etc/keel/config".into()
+}
 
-fn default_grace_period() -> Duration { Duration::from_secs(10) }
-fn default_drain_timeout() -> Duration { Duration::from_secs(3600) }
-fn default_keepalive_timeout() -> Duration { Duration::from_secs(75) }
-fn default_body_timeout() -> Duration { Duration::from_secs(60) }
-fn default_max_header_size() -> String { "64K".into() }
-fn default_udp_flow_timeout() -> Duration { Duration::from_secs(30) }
-fn default_udp_max_flows() -> usize { 8192 }
+fn default_grace_period() -> Duration {
+    Duration::from_secs(10)
+}
+fn default_drain_timeout() -> Duration {
+    Duration::from_secs(3600)
+}
+fn default_keepalive_timeout() -> Duration {
+    Duration::from_secs(75)
+}
+fn default_body_timeout() -> Duration {
+    Duration::from_secs(60)
+}
+fn default_max_header_size() -> String {
+    "64K".into()
+}
+fn default_udp_flow_timeout() -> Duration {
+    Duration::from_secs(30)
+}
+fn default_udp_max_flows() -> usize {
+    8192
+}
 
 fn default_workers() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get().min(16))
-        .unwrap_or(4)
+    std::thread::available_parallelism().map(|n| n.get().min(16)).unwrap_or(4)
 }
-fn default_user() -> String { "keel".into() }
-fn default_group() -> String { "keel".into() }
-fn default_control_user() -> String { "keel-control".into() }
-fn default_control_socket() -> String { "/var/run/keel/keel.sock".into() }
+fn default_user() -> String {
+    "keel".into()
+}
+fn default_group() -> String {
+    "keel".into()
+}
+fn default_control_user() -> String {
+    "keel-control".into()
+}
+fn default_control_socket() -> String {
+    "/var/run/keel/keel.sock".into()
+}
 
 /// `listener "<name>" { ... }`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -915,7 +952,11 @@ pub enum Protocol {
 impl Listener {
     /// Every `ip:port` the listener names. Validated: the addresses are IPs.
     pub fn endpoints(&self) -> Vec<std::net::SocketAddr> {
-        self.addresses.iter().filter_map(|a| a.parse().ok()).map(|ip| std::net::SocketAddr::new(ip, self.port)).collect()
+        self.addresses
+            .iter()
+            .filter_map(|a| a.parse().ok())
+            .map(|ip| std::net::SocketAddr::new(ip, self.port))
+            .collect()
     }
 
     /// The endpoints this node has, and those it has not.
@@ -942,7 +983,8 @@ impl Listener {
 /// Two sockets on one port that cannot both be bound: the same IP, or a
 /// wildcard and anything of the same family.
 fn overlaps(a: std::net::SocketAddr, b: std::net::SocketAddr) -> bool {
-    a.port() == b.port() && (a.ip() == b.ip() || (a.is_ipv4() == b.is_ipv4() && (a.ip().is_unspecified() || b.ip().is_unspecified())))
+    a.port() == b.port()
+        && (a.ip() == b.ip() || (a.is_ipv4() == b.is_ipv4() && (a.ip().is_unspecified() || b.ip().is_unspecified())))
 }
 
 /// Whether this machine holds `ip`: a wildcard always, else what binding it
@@ -950,7 +992,8 @@ fn overlaps(a: std::net::SocketAddr, b: std::net::SocketAddr) -> bool {
 /// to report.
 pub fn on_this_node(ip: std::net::IpAddr) -> bool {
     ip.is_unspecified()
-        || std::net::UdpSocket::bind((ip, 0)).map_or_else(|e| e.kind() != std::io::ErrorKind::AddrNotAvailable, |_| true)
+        || std::net::UdpSocket::bind((ip, 0))
+            .map_or_else(|e| e.kind() != std::io::ErrorKind::AddrNotAvailable, |_| true)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, Default, PartialEq)]
@@ -981,7 +1024,9 @@ impl Default for MetricsConfig {
 // Localhost by default — metrics expose backend addresses, pool/vhost names, and
 // traffic volumes. Operators that scrape remotely set 0.0.0.0 explicitly and are
 // expected to firewall the port (or run a local agent scraping 127.0.0.1).
-fn default_metrics_address() -> String { "127.0.0.1:10790".into() }
+fn default_metrics_address() -> String {
+    "127.0.0.1:10790".into()
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -1020,8 +1065,12 @@ pub struct Pool {
     pub backends: Vec<Backend>,
 }
 
-fn default_connect_timeout() -> Duration { Duration::from_secs(3) }
-fn default_upstream_timeout() -> Duration { Duration::from_secs(60) }
+fn default_connect_timeout() -> Duration {
+    Duration::from_secs(3)
+}
+fn default_upstream_timeout() -> Duration {
+    Duration::from_secs(60)
+}
 
 /// Outlier ejection: a backend whose real requests, connections, or UDP
 /// flows fail `failures` times in a row is taken out for `eject_for`.
@@ -1040,16 +1089,16 @@ pub struct PassiveConfig {
 
 impl Default for PassiveConfig {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            failures: default_passive_failures(),
-            eject_for: default_passive_eject_for(),
-        }
+        Self { enabled: true, failures: default_passive_failures(), eject_for: default_passive_eject_for() }
     }
 }
 
-fn default_passive_failures() -> u32 { 5 }
-fn default_passive_eject_for() -> Duration { Duration::from_secs(30) }
+fn default_passive_failures() -> u32 {
+    5
+}
+fn default_passive_eject_for() -> Duration {
+    Duration::from_secs(30)
+}
 
 #[derive(Debug, Deserialize, Serialize, Default, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -1146,7 +1195,8 @@ impl StatusRange {
     }
 
     fn parse(s: &str) -> Result<Self> {
-        let wrong = || anyhow::anyhow!("expect_status entry \"{s}\" is not a status code or a range such as \"200-299\"");
+        let wrong =
+            || anyhow::anyhow!("expect_status entry \"{s}\" is not a status code or a range such as \"200-299\"");
         let (lo, hi) = match s.split_once('-') {
             Some((lo, hi)) => (lo.trim().parse().map_err(|_| wrong())?, hi.trim().parse().map_err(|_| wrong())?),
             None => {
@@ -1174,7 +1224,10 @@ impl<'de> Deserialize<'de> for StatusRange {
         match serde_json::Value::deserialize(d)? {
             serde_json::Value::String(s) => StatusRange::parse(&s).map_err(D::Error::custom),
             serde_json::Value::Number(n) => {
-                let code = n.as_u64().and_then(|c| u16::try_from(c).ok()).ok_or_else(|| D::Error::custom(format!("expect_status entry {n} is not a status code")))?;
+                let code = n
+                    .as_u64()
+                    .and_then(|c| u16::try_from(c).ok())
+                    .ok_or_else(|| D::Error::custom(format!("expect_status entry {n} is not a status code")))?;
                 StatusRange::new(code, code).map_err(|e| D::Error::custom(format!("expect_status entry {n}: {e}")))
             }
             other => Err(D::Error::custom(format!("expect_status entry {other} is not a status code or a range"))),
@@ -1246,25 +1299,18 @@ impl<'de> Deserialize<'de> for HealthCheck {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         use serde::de::Error;
         let value = serde_json::Value::deserialize(d)?;
-        let map = value
-            .as_object()
-            .ok_or_else(|| D::Error::custom("health_check must be a block"))?;
+        let map = value.as_object().ok_or_else(|| D::Error::custom("health_check must be a block"))?;
         let kind = map
             .get("type")
             .and_then(|v| v.as_str())
             .ok_or_else(|| D::Error::custom("health_check needs its type as label"))?
             .to_owned();
         let extra = probe_fields(&kind).ok_or_else(|| {
-            D::Error::custom(format!(
-                "health_check.type '{kind}' is not one of: {}",
-                PROBE_TYPES.join(", ")
-            ))
+            D::Error::custom(format!("health_check.type '{kind}' is not one of: {}", PROBE_TYPES.join(", ")))
         })?;
         for k in map.keys().map(String::as_str) {
             if !HEALTH_COMMON_FIELDS.contains(&k) && !extra.contains(&k) {
-                return Err(D::Error::custom(format!(
-                    "health_check: attribute '{k}' is not valid for type '{kind}'"
-                )));
+                return Err(D::Error::custom(format!("health_check: attribute '{k}' is not valid for type '{kind}'")));
             }
         }
         let raw: RawHealthCheck = serde_json::from_value(value).map_err(D::Error::custom)?;
@@ -1300,8 +1346,20 @@ pub fn parse_duration(s: &str) -> Result<Duration> {
 /// Attributes that hold a duration; `keel config validate --write` adds the
 /// unit to a bare number there.
 pub const DURATION_ATTRIBUTES: [&str; 14] = [
-    "grace_period", "udp_flow_timeout", "eject_for", "interval", "timeout", "ttl", "min_valid", "connect_timeout",
-    "read_timeout", "write_timeout", "idle_timeout", "keepalive_timeout", "body_timeout", "drain_timeout",
+    "grace_period",
+    "udp_flow_timeout",
+    "eject_for",
+    "interval",
+    "timeout",
+    "ttl",
+    "min_valid",
+    "connect_timeout",
+    "read_timeout",
+    "write_timeout",
+    "idle_timeout",
+    "keepalive_timeout",
+    "body_timeout",
+    "drain_timeout",
 ];
 
 /// Serde for duration attributes: a string such as `30s`.
@@ -1336,11 +1394,21 @@ mod duration {
     }
 }
 
-fn default_health_path() -> String { "/health".into() }
-fn default_health_interval() -> Duration { Duration::from_secs(10) }
-fn default_health_timeout() -> Duration { Duration::from_secs(2) }
-fn default_healthy_threshold() -> u32 { 2 }
-fn default_unhealthy_threshold() -> u32 { 3 }
+fn default_health_path() -> String {
+    "/health".into()
+}
+fn default_health_interval() -> Duration {
+    Duration::from_secs(10)
+}
+fn default_health_timeout() -> Duration {
+    Duration::from_secs(2)
+}
+fn default_healthy_threshold() -> u32 {
+    2
+}
+fn default_unhealthy_threshold() -> u32 {
+    3
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -1351,7 +1419,9 @@ pub struct Backend {
     pub weight: u32,
 }
 
-fn default_weight() -> u32 { 1 }
+fn default_weight() -> u32 {
+    1
+}
 
 /// Upper bound for `backends[].weight`: consistent hashing places about 160
 /// points per unit of weight on its ring.
@@ -1468,14 +1538,15 @@ pub struct DefaultAction {
     pub body: Option<String>,
 }
 
-fn default_true() -> bool { true }
+fn default_true() -> bool {
+    true
+}
 
 impl Vhost {
     /// Effective HTTP→HTTPS redirect: explicit value wins; ACME vhosts default
     /// to true (the challenge path bypasses the redirect in the proxy).
     pub fn redirect_http_effective(&self) -> bool {
-        self.redirect_http
-            .unwrap_or_else(|| self.tls.as_ref().is_some_and(|t| t.acme.enabled()))
+        self.redirect_http.unwrap_or_else(|| self.tls.as_ref().is_some_and(|t| t.acme.enabled()))
     }
 }
 
@@ -1566,11 +1637,7 @@ pub struct AcmeConfig {
 
 impl Default for AcmeConfig {
     fn default() -> Self {
-        Self {
-            storage: default_acme_storage(),
-            renew_before: default_renew_before(),
-            issuers: HashMap::new(),
-        }
+        Self { storage: default_acme_storage(), renew_before: default_renew_before(), issuers: HashMap::new() }
     }
 }
 
@@ -1594,12 +1661,7 @@ pub struct AcmeIssuer {
 
 impl Default for AcmeIssuer {
     fn default() -> Self {
-        Self {
-            email: None,
-            directory: default_acme_directory(),
-            root_ca: None,
-            renew_before: None,
-        }
+        Self { email: None, directory: default_acme_directory(), root_ca: None, renew_before: None }
     }
 }
 
@@ -1632,7 +1694,9 @@ impl CertificateRequest {
     }
 }
 
-fn default_issuer_name() -> String { DEFAULT_ISSUER.into() }
+fn default_issuer_name() -> String {
+    DEFAULT_ISSUER.into()
+}
 
 /// Parsed `renew_before` value.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1653,9 +1717,9 @@ impl RenewBefore {
             }
             Ok(RenewBefore::Percent(pct))
         } else {
-            parse_duration(s)
-                .map(RenewBefore::Before)
-                .map_err(|_| anyhow::anyhow!("renew_before must be a percentage ('30%') or a duration ('20d'), got '{s}'"))
+            parse_duration(s).map(RenewBefore::Before).map_err(|_| {
+                anyhow::anyhow!("renew_before must be a percentage ('30%') or a duration ('20d'), got '{s}'")
+            })
         }
     }
 }
@@ -1663,8 +1727,12 @@ impl RenewBefore {
 fn default_acme_directory() -> String {
     "https://acme-v02.api.letsencrypt.org/directory".into()
 }
-fn default_acme_storage() -> String { "/var/lib/keel/acme".into() }
-fn default_renew_before() -> String { "30%".into() }
+fn default_acme_storage() -> String {
+    "/var/lib/keel/acme".into()
+}
+fn default_renew_before() -> String {
+    "30%".into()
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -1682,8 +1750,12 @@ impl Default for AccessLogConfig {
     }
 }
 
-fn default_access_log_enabled() -> bool { true }
-fn default_access_log_dir() -> String { "/var/log/keel".into() }
+fn default_access_log_enabled() -> bool {
+    true
+}
+fn default_access_log_dir() -> String {
+    "/var/log/keel".into()
+}
 
 // Unknown keys are refused here: `node_id` is not a setting (the node ID is
 // generated on first start), and a misspelt `advertise` would otherwise leave
@@ -1707,7 +1779,9 @@ pub struct ClusterConfig {
     pub join: Vec<String>,
 }
 
-fn default_cluster_addr() -> String { "0.0.0.0:7654".into() }
+fn default_cluster_addr() -> String {
+    "0.0.0.0:7654".into()
+}
 
 /// A config from the text of one `keel.hcl`, not validated: for tests that
 /// need a config of a certain shape.
@@ -1771,7 +1845,8 @@ vhost "a.test" {
 
     #[test]
     fn node_file_and_config_directory_assemble_into_one_config() {
-        let node = "keel {\n  workers    = 3\n  config_dir = \"/srv/lb\"\n}\nmetrics {\n  address = \"127.0.0.1:9999\"\n}\n";
+        let node =
+            "keel {\n  workers    = 3\n  config_dir = \"/srv/lb\"\n}\nmetrics {\n  address = \"127.0.0.1:9999\"\n}\n";
         let set = files(&[
             ("keel.hcl", ROOT),
             ("vhosts/b.hcl", "vhost \"b.test\" {\n  pool = \"api\"\n}\n"),
@@ -1798,7 +1873,10 @@ vhost "a.test" {
 
     #[test]
     fn errors_name_file_line_and_column() {
-        let set = files(&[("keel.hcl", ROOT), ("pools/api.hcl", "pool \"api\" {\n  backend \"10.0.0.2:80\" {}\n\n    algorithmn = \"round_robin\"\n}\n")]);
+        let set = files(&[
+            ("keel.hcl", ROOT),
+            ("pools/api.hcl", "pool \"api\" {\n  backend \"10.0.0.2:80\" {}\n\n    algorithmn = \"round_robin\"\n}\n"),
+        ]);
         assert_eq!(assemble_err("", &set), "pools/api.hcl:4:5: unknown attribute `algorithmn`");
         let set = files(&[("keel.hcl", &ROOT.replace("\"3s\"", "3"))]);
         let e = assemble_err("", &set);
@@ -1823,7 +1901,10 @@ vhost "a.test" {
     #[test]
     fn replicated_sections_are_refused_in_the_node_file() {
         let set = files(&[("keel.hcl", ROOT)]);
-        let e = assemble_err("listener \"http-81\" {\n  protocol  = \"http\"\n  addresses = [\"0.0.0.0\"]\n  port      = 81\n}\n", &set);
+        let e = assemble_err(
+            "listener \"http-81\" {\n  protocol  = \"http\"\n  addresses = [\"0.0.0.0\"]\n  port      = 81\n}\n",
+            &set,
+        );
         assert!(e.contains("`listener` belongs in the config directory"), "{e}");
         let e = assemble_err("keel {\n  grace_period = \"5s\"\n}\n", &set);
         assert!(e.contains("`keel.grace_period` belongs in the config directory"), "{e}");
@@ -1831,7 +1912,8 @@ vhost "a.test" {
 
     #[test]
     fn node_sections_are_refused_in_the_config_directory() {
-        let e = assemble_err("", &files(&[("keel.hcl", &format!("{ROOT}cluster {{\n  addr = \"10.0.0.1:7654\"\n}}\n"))]));
+        let e =
+            assemble_err("", &files(&[("keel.hcl", &format!("{ROOT}cluster {{\n  addr = \"10.0.0.1:7654\"\n}}\n"))]));
         assert!(e.contains("keel.hcl:18:1: `cluster` belongs in the node file"), "{e}");
         let e = assemble_err("", &files(&[("keel.hcl", &ROOT.replace("grace_period = \"3s\"", "workers = 2"))]));
         assert!(e.contains("`keel.workers` belongs in the node file"), "{e}");
@@ -1854,7 +1936,11 @@ vhost "a.test" {
         let set = read_config_dir(&dir).unwrap();
         assert_eq!(set.keys().map(String::as_str).collect::<Vec<_>>(), vec!["keel.hcl", "vhosts/b.hcl"]);
         let node = std::env::temp_dir().join(format!("keel-node-{}.hcl", std::process::id()));
-        std::fs::write(&node, format!("locals {{\n  dir = \"{}\"\n}}\nkeel {{\n  config_dir = local.dir\n}}\n", dir.display())).unwrap();
+        std::fs::write(
+            &node,
+            format!("locals {{\n  dir = \"{}\"\n}}\nkeel {{\n  config_dir = local.dir\n}}\n", dir.display()),
+        )
+        .unwrap();
         let cfg = load(node.to_str().unwrap()).unwrap();
         assert_eq!(cfg.vhosts.len(), 1);
         std::fs::write(dir.join("vhosts/b.hcl"), "vhost \"b.test\" {\n  pool = \"nope\"\n}\n").unwrap();
@@ -1905,7 +1991,10 @@ vhost "a.test" {
 
     #[test]
     fn the_control_worker_needs_a_user_of_its_own() {
-        let e = assemble_err("keel {\n  user         = \"keel\"\n  control_user = \"keel\"\n}\n", &files(&[("keel.hcl", WEB)]));
+        let e = assemble_err(
+            "keel {\n  user         = \"keel\"\n  control_user = \"keel\"\n}\n",
+            &files(&[("keel.hcl", WEB)]),
+        );
         assert!(e.contains("keel.control_user and keel.user are both 'keel'"), "{e}");
     }
 
@@ -1957,9 +2046,17 @@ vhost "a.test" {
     fn directories_keel_writes_to_are_absolute_and_outside_the_config_directory() {
         let e = assemble_err("", &files(&[("keel.hcl", &format!("{ROOT}access_log {{\n  dir = \"logs\"\n}}\n"))]));
         assert!(e.contains("access_log.dir must be an absolute path"), "{e}");
-        let e = assemble_err("", &files(&[("keel.hcl", &format!("{ROOT}cache {{\n  disk {{\n    path = \"cache\"\n    size = \"1M\"\n  }}\n}}\n"))]));
+        let e = assemble_err(
+            "",
+            &files(&[(
+                "keel.hcl",
+                &format!("{ROOT}cache {{\n  disk {{\n    path = \"cache\"\n    size = \"1M\"\n  }}\n}}\n"),
+            )]),
+        );
         assert!(e.contains("cache.disk.path must be an absolute path"), "{e}");
-        let acme = |storage: &str| format!("{ROOT}acme {{\n  storage = \"{storage}\"\n  issuer \"default\" {{\n    email = \"a@b.test\"\n  }}\n}}\n");
+        let acme = |storage: &str| {
+            format!("{ROOT}acme {{\n  storage = \"{storage}\"\n  issuer \"default\" {{\n    email = \"a@b.test\"\n  }}\n}}\n")
+        };
         let e = assemble_err("", &files(&[("keel.hcl", &acme("/etc/keel/config/acme"))]));
         assert!(e.contains("inside the config directory"), "{e}");
         let e = assemble_err("", &files(&[("keel.hcl", &acme("acme"))]));
@@ -1971,7 +2068,11 @@ vhost "a.test" {
         let root = format!("{ROOT}acme {{\n  issuer \"test\" {{\n    directory = \"https://ca.test/dir\"\n    root_ca   = \"certs/ca.pem\"\n  }}\n}}\n");
         let e = assemble_err("", &files(&[("keel.hcl", &root)]));
         assert!(e.contains("acme issuer 'test': root_ca 'certs/ca.pem' is not in the config directory"), "{e}");
-        let cfg = assemble("keel {\n  config_dir = \"/srv/lb\"\n}\n", &files(&[("keel.hcl", &root), ("certs/ca.pem", "PEM")])).unwrap();
+        let cfg = assemble(
+            "keel {\n  config_dir = \"/srv/lb\"\n}\n",
+            &files(&[("keel.hcl", &root), ("certs/ca.pem", "PEM")]),
+        )
+        .unwrap();
         assert_eq!(cfg.acme.unwrap().issuers["test"].root_ca.as_deref(), Some("/srv/lb/certs/ca.pem"));
     }
 
@@ -2006,7 +2107,9 @@ vhost "a.test" {
 
     #[test]
     fn defaults() {
-        let cfg = parse_with_node("cluster {\n  addr      = \"0.0.0.0:7654\"\n  advertise = \"10.0.0.1:7654\"\n}\n", POOL).unwrap();
+        let cfg =
+            parse_with_node("cluster {\n  addr      = \"0.0.0.0:7654\"\n  advertise = \"10.0.0.1:7654\"\n}\n", POOL)
+                .unwrap();
         assert_eq!(cfg.keel.state_dir, "/var/lib/keel");
         assert_eq!(cfg.cluster.unwrap().advertise.as_deref(), Some("10.0.0.1:7654"));
         // 9090 is Prometheus's own default, so a node colocated with a
@@ -2037,17 +2140,29 @@ vhost "a.test" {
         cluster("advertise = \"[2001:db8::1]:7654\"").validate().unwrap();
 
         let e = |text: &str| err(&parse(text).unwrap());
-        assert_eq!(e("pool \"web\" {\n  backend \"web1:80\" {}\n}\n"), "pool 'web': backend: 'web1:80' is not an ip:port");
-        assert_eq!(e("pool \"web\" {\n  backend \"10.0.0.1\" {}\n}\n"), "pool 'web': backend: '10.0.0.1' is not an ip:port");
+        assert_eq!(
+            e("pool \"web\" {\n  backend \"web1:80\" {}\n}\n"),
+            "pool 'web': backend: 'web1:80' is not an ip:port"
+        );
+        assert_eq!(
+            e("pool \"web\" {\n  backend \"10.0.0.1\" {}\n}\n"),
+            "pool 'web': backend: '10.0.0.1' is not an ip:port"
+        );
         assert_eq!(e(&format!("{POOL}listener \"web\" {{\n  protocol  = \"http\"\n  addresses = [\"localhost\"]\n  port      = 80\n}}\n")), "listener \"web\": 'localhost' is not an IP");
-        assert!(e(&format!("{POOL}listener \"web\" {{\n  protocol  = \"http\"\n  addresses = []\n  port      = 80\n}}\n")).contains("addresses lists none"));
+        assert!(e(&format!(
+            "{POOL}listener \"web\" {{\n  protocol  = \"http\"\n  addresses = []\n  port      = 80\n}}\n"
+        ))
+        .contains("addresses lists none"));
         parse("pool \"web\" {\n  backend \"[2001:db8::1]:8080\" {}\n}\nlistener \"web\" {\n  protocol  = \"http\"\n  addresses = [\"0.0.0.0\", \"::\"]\n  port      = 80\n}\n").unwrap().validate().unwrap();
     }
 
     #[test]
     fn access_lists_are_networks_on_vhosts_routes_and_l4_listeners() {
         let e = |text: &str| err(&with_pool(text));
-        assert_eq!(e("vhost \"a\" {\n  pool  = \"dns\"\n  allow = [\"nope\"]\n}\n"), "vhost 'a': 'nope' is not an IP network or address");
+        assert_eq!(
+            e("vhost \"a\" {\n  pool  = \"dns\"\n  allow = [\"nope\"]\n}\n"),
+            "vhost 'a': 'nope' is not an IP network or address"
+        );
         assert_eq!(
             e("vhost \"a\" {\n  route \"/x/\" {\n    pool = \"dns\"\n    deny = [\"10.0.0.0/33\"]\n  }\n}\n"),
             "vhost 'a': route '/x/': '10.0.0.0/33' is not an IP network or address"
@@ -2060,13 +2175,17 @@ vhost "a.test" {
     fn limits_and_timeouts_are_checked() {
         let e = |text: &str| err(&with_pool(text));
         assert!(e("keel {\n  max_header_size = \"lots\"\n}\n").starts_with("keel.max_header_size:"));
-        assert!(e("vhost \"a\" {\n  pool          = \"dns\"\n  max_body_size = \"x\"\n}\n").starts_with("vhost 'a': max_body_size:"));
+        assert!(e("vhost \"a\" {\n  pool          = \"dns\"\n  max_body_size = \"x\"\n}\n")
+            .starts_with("vhost 'a': max_body_size:"));
         assert!(e("listener \"http-80\" {\n  protocol     = \"http\"\n  addresses    = [\"0.0.0.0\"]\n  port         = 80\n  idle_timeout = \"5s\"\n}\n").contains("idle_timeout applies to tcp listeners"));
         let cfg = with_pool("listener \"dns-53\" {\n  protocol     = \"tcp\"\n  addresses    = [\"0.0.0.0\"]\n  port         = 53\n  pool         = \"dns\"\n  idle_timeout = \"5m\"\n}\n");
         cfg.validate().unwrap();
         assert_eq!(cfg.listeners[0].idle_timeout, Some(Duration::from_secs(300)));
         let p = &cfg.pools["dns"];
-        assert_eq!((p.connect_timeout, p.read_timeout, p.retry), (Duration::from_secs(3), Duration::from_secs(60), true));
+        assert_eq!(
+            (p.connect_timeout, p.read_timeout, p.retry),
+            (Duration::from_secs(3), Duration::from_secs(60), true)
+        );
     }
 
     #[test]
@@ -2087,24 +2206,31 @@ vhost "a.test" {
 
         let e = |text: &str| err(&with_pool(text));
         assert!(e("listener \"resolvers\" {\n  protocol  = \"udp\"\n  addresses = [\"0.0.0.0\"]\n  port      = 53\n  pool      = \"resolvers\"\n}\n").contains("references unknown pool 'resolvers'"));
-        assert!(e("listener \"tcp\" {\n  protocol  = \"tcp\"\n  addresses = [\"0.0.0.0\"]\n  port      = 53\n}\n").contains("needs a pool"));
+        assert!(e("listener \"tcp\" {\n  protocol  = \"tcp\"\n  addresses = [\"0.0.0.0\"]\n  port      = 53\n}\n")
+            .contains("needs a pool"));
         assert!(e("listener \"http-80\" {\n  protocol  = \"http\"\n  addresses = [\"0.0.0.0\"]\n  port      = 80\n  pool      = \"dns\"\n}\n").contains("takes no pool"));
         assert!(e("listener \"http-80\" {\n  protocol  = \"http\"\n  addresses = [\"0.0.0.0\"]\n  port      = 80\n}\nlistener \"dns-80\" {\n  protocol  = \"tcp\"\n  addresses = [\"0.0.0.0\"]\n  port      = 80\n  pool      = \"dns\"\n}\n").contains("listener \"dns-80\": 0.0.0.0:80 is also listener \"http-80\"'s"));
         assert!(e("listener \"a\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.1\"]\n  port      = 80\n}\nlistener \"a\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.2\"]\n  port      = 80\n}\n").contains("listener \"a\" is defined twice"));
-        assert!(e("listener \"a b\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.1\"]\n  port      = 80\n}\n").contains("a name is letters, digits"));
+        assert!(e("listener \"a b\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.1\"]\n  port      = 80\n}\n")
+            .contains("a name is letters, digits"));
         // Different IPs on one port, or IPv4 and IPv6 wildcards, are separate sockets.
         with_pool("listener \"a\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.1\", \"0.0.0.0\", \"::\"]\n  port      = 80\n}\n").validate().expect_err("a wildcard and an IP of its family share the port");
         with_pool("listener \"a\" {\n  protocol  = \"http\"\n  addresses = [\"10.0.0.1\", \"10.0.0.2\", \"::\"]\n  port      = 80\n}\n").validate().unwrap();
         assert!(e("listener \"https-443\" {\n  protocol  = \"https\"\n  addresses = [\"0.0.0.0\"]\n  port      = 443\n  tls_mode  = \"terminate\"\n}\n").contains("tcp listeners only"));
-        let e = parse_err("listener \"q\" {\n  protocol  = \"quic\"\n  addresses = [\"0.0.0.0\"]\n  port      = 443\n}\n");
+        let e =
+            parse_err("listener \"q\" {\n  protocol  = \"quic\"\n  addresses = [\"0.0.0.0\"]\n  port      = 443\n}\n");
         assert!(e.contains("keel.hcl:2:3: unknown variant `quic`"), "{e}");
     }
 
     #[test]
     fn proxy_protocol_allowed_on_every_listener_kind() {
-        for (protocol, body) in [("http", ""), ("https", ""), ("udp", "  pool = \"dns\"\n"), ("tcp", "  pool = \"dns\"\n")] {
+        for (protocol, body) in
+            [("http", ""), ("https", ""), ("udp", "  pool = \"dns\"\n"), ("tcp", "  pool = \"dns\"\n")]
+        {
             let head = format!("  protocol  = \"{protocol}\"\n  addresses = [\"0.0.0.0\"]\n  port      = 5353\n");
-            with_pool(&format!("listener \"pp\" {{\n{head}{body}  proxy_protocol = true\n}}\n")).validate().expect(protocol);
+            with_pool(&format!("listener \"pp\" {{\n{head}{body}  proxy_protocol = true\n}}\n"))
+                .validate()
+                .expect(protocol);
         }
     }
 
@@ -2153,15 +2279,20 @@ vhost "a.test" {
 
     #[test]
     fn health_check_rejects_attributes_of_other_types() {
-        assert!(health_err("health_check \"tcp\" {\n    path = \"/health\"\n  }").contains("'path' is not valid for type 'tcp'"));
-        assert!(health_err("health_check \"udp\" {\n    expect_body = \"ok\"\n  }").contains("'expect_body' is not valid for type 'udp'"));
+        assert!(health_err("health_check \"tcp\" {\n    path = \"/health\"\n  }")
+            .contains("'path' is not valid for type 'tcp'"));
+        assert!(health_err("health_check \"udp\" {\n    expect_body = \"ok\"\n  }")
+            .contains("'expect_body' is not valid for type 'udp'"));
         assert!(health_err("health_check \"smtp\" {}").contains("not one of"));
     }
 
     #[test]
     fn expect_status_takes_codes_strings_and_ranges() {
-        let cfg = health("health_check \"http\" {\n    expect_status = [200, \"204\", \"300-308\", \" 404 - 404 \"]\n  }");
-        let ProbeConfig::Http { expect_status, .. } = &cfg.pools["p"].health_check.as_ref().unwrap().probe else { panic!() };
+        let cfg =
+            health("health_check \"http\" {\n    expect_status = [200, \"204\", \"300-308\", \" 404 - 404 \"]\n  }");
+        let ProbeConfig::Http { expect_status, .. } = &cfg.pools["p"].health_check.as_ref().unwrap().probe else {
+            panic!()
+        };
         let r = |lo, hi| StatusRange { lo, hi };
         assert_eq!(expect_status, &[r(200, 200), r(204, 204), r(300, 308), r(404, 404)]);
         let range = r(300, 308);
@@ -2193,7 +2324,10 @@ vhost "a.test" {
             other => panic!("unexpected {other:?}"),
         }
         cfg.validate().expect("valid");
-        assert!(matches!(health("health_check \"ntp\" {}").pools["p"].health_check.as_ref().unwrap().probe, ProbeConfig::Ntp));
+        assert!(matches!(
+            health("health_check \"ntp\" {}").pools["p"].health_check.as_ref().unwrap().probe,
+            ProbeConfig::Ntp
+        ));
         let cfg = health("health_check \"icmp\" {\n    timeout = \"1s\"\n  }");
         assert!(matches!(cfg.pools["p"].health_check.as_ref().unwrap().probe, ProbeConfig::Icmp));
         let cfg = health("health_check \"tls\" {\n    sni       = \"db.example.com\"\n    min_valid = \"14d\"\n  }");
@@ -2206,26 +2340,34 @@ vhost "a.test" {
         }
         cfg.validate().expect("valid");
         assert!(err(&health("health_check \"tls\" {\n    sni = \"a..b\"\n  }")).contains("not a valid host name"));
-        assert!(health_err("health_check \"tls\" {\n    path = \"/\"\n  }").contains("'path' is not valid for type 'tls'"));
+        assert!(
+            health_err("health_check \"tls\" {\n    path = \"/\"\n  }").contains("'path' is not valid for type 'tls'")
+        );
 
         let e = |hc: &str| err(&health(hc));
         assert!(e("health_check \"dns\" {\n    query = \"\"\n  }").contains("not a valid DNS name"));
         assert!(e("health_check \"dns\" {\n    query = \"a..b\"\n  }").contains("not a valid DNS name"));
-        assert!(e("health_check \"dns\" {\n    query  = \"example.com\"\n    expect = \"nope\"\n  }").contains("not an IP address"));
-        assert!(e("health_check \"dns\" {\n    query  = \"example.com\"\n    expect = \"::1\"\n  }").contains("does not match record type"));
+        assert!(e("health_check \"dns\" {\n    query  = \"example.com\"\n    expect = \"nope\"\n  }")
+            .contains("not an IP address"));
+        assert!(e("health_check \"dns\" {\n    query  = \"example.com\"\n    expect = \"::1\"\n  }")
+            .contains("does not match record type"));
         assert!(health_err("health_check \"dns\" {}").contains("query"));
-        assert!(health_err("health_check \"ntp\" {\n    query = \"x\"\n  }").contains("'query' is not valid for type 'ntp'"));
+        assert!(health_err("health_check \"ntp\" {\n    query = \"x\"\n  }")
+            .contains("'query' is not valid for type 'ntp'"));
     }
 
     #[test]
     fn health_check_and_passive_validate_values() {
         assert!(health_err("health_check \"tcp\" {\n    interval = \"soon\"\n  }").contains("'soon' is not a duration"));
-        assert!(health_err("health_check \"tcp\" {\n    timeout = \"500ms\"\n  }").contains("'500ms' is not a duration"));
+        assert!(
+            health_err("health_check \"tcp\" {\n    timeout = \"500ms\"\n  }").contains("'500ms' is not a duration")
+        );
         assert!(health_err("health_check \"tcp\" {\n    timeout = \"0s\"\n  }").contains("at least 1s"));
         let e = |hc: &str| err(&health(hc));
         assert!(e("health_check \"tcp\" {\n    healthy_threshold = 0\n  }").contains("thresholds"));
         assert!(e("health_check \"http\" {\n    path = \"health\"\n  }").contains("start with '/'"));
-        assert!(health_err("health_check \"http\" {\n    expect_status = [42]\n  }").contains("expect_status entry 42: status codes are 100-599"));
+        assert!(health_err("health_check \"http\" {\n    expect_status = [42]\n  }")
+            .contains("expect_status entry 42: status codes are 100-599"));
         assert!(e("passive {\n    failures = 0\n  }").contains("passive.failures"));
         assert!(health_err("passive {\n    eject_for = \"forever\"\n  }").contains("'forever' is not a duration"));
     }
@@ -2252,7 +2394,9 @@ vhost "a.test" {
     #[test]
     fn tcp_tls_modes_validate() {
         let byo = "  cert = \"/c.pem\"\n  key  = \"/k.pem\"\n";
-        tcp_tls("  tls_mode = \"terminate\"\n  tls_host = \"cache.example.com\"\n", byo).validate().expect("terminate ok");
+        tcp_tls("  tls_mode = \"terminate\"\n  tls_host = \"cache.example.com\"\n", byo)
+            .validate()
+            .expect("terminate ok");
         tcp_tls("  tls_mode   = \"reencrypt\"\n  tls_host   = \"cache.example.com\"\n  tls_verify = true\n  tls_ca     = \"/ca.pem\"\n", byo)
             .validate()
             .expect("reencrypt ok");
@@ -2263,10 +2407,13 @@ vhost "a.test" {
 
         let e = |l: &str, c: &str| err(&tcp_tls(l, c));
         assert!(e("  tls_mode = \"terminate\"\n", byo).contains("needs tls_host"));
-        assert!(e("  tls_mode = \"terminate\"\n  tls_host = \"other.example.com\"\n", byo).contains("matches no certificate"));
+        assert!(e("  tls_mode = \"terminate\"\n  tls_host = \"other.example.com\"\n", byo)
+            .contains("matches no certificate"));
         assert!(e("  tls_host = \"cache.example.com\"\n", byo).contains("need tls_mode terminate or reencrypt"));
-        assert!(e("  tls_mode   = \"terminate\"\n  tls_host   = \"cache.example.com\"\n  tls_verify = true\n", byo).contains("reencrypt only"));
-        assert!(e("  tls_mode = \"reencrypt\"\n  tls_host = \"cache.example.com\"\n  tls_ca   = \"/ca.pem\"\n", byo).contains("needs tls_verify"));
+        assert!(e("  tls_mode   = \"terminate\"\n  tls_host   = \"cache.example.com\"\n  tls_verify = true\n", byo)
+            .contains("reencrypt only"));
+        assert!(e("  tls_mode = \"reencrypt\"\n  tls_host = \"cache.example.com\"\n  tls_ca   = \"/ca.pem\"\n", byo)
+            .contains("needs tls_verify"));
         assert!(e("", "  cert = \"/c.pem\"\n").contains("set together"));
     }
 
@@ -2292,7 +2439,8 @@ vhost "a.test" {
     #[test]
     fn cache_sizes_are_checked_at_load() {
         assert!(err(&with_pool("cache {\n  memory = \"10X\"\n}\n")).contains("cache.memory: unknown size unit 'X'"));
-        assert!(err(&with_pool("cache {\n  disk {\n    path = \"/c\"\n    size = \"lots\"\n  }\n}\n")).contains("cache.disk.size"));
+        assert!(err(&with_pool("cache {\n  disk {\n    path = \"/c\"\n    size = \"lots\"\n  }\n}\n"))
+            .contains("cache.disk.size"));
         with_pool("cache {\n  memory = \"256M\"\n}\n").validate().unwrap();
     }
 

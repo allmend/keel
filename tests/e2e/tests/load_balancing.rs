@@ -63,7 +63,8 @@ vhost "*" {
 #[test]
 #[ignore = "needs Docker"]
 fn a_pool_weighted_one_to_three_splits_traffic_one_to_three() -> Result<()> {
-    let stack = Stack::up("weights", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("weights", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/").ok().filter(|(status, _)| *status == 200))
@@ -142,7 +143,11 @@ vhost "unchecked.test" {
 #[test]
 #[ignore = "needs Docker"]
 fn a_pool_without_available_backends_answers_503_and_a_failed_upstream_502() -> Result<()> {
-    let stack = Stack::up("empty-pool", EMPTY_COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", EMPTY_CONFIG.to_owned())])?;
+    let stack = Stack::up(
+        "empty-pool",
+        EMPTY_COMPOSE,
+        &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", EMPTY_CONFIG.to_owned())],
+    )?;
     let addr = stack.addr("keel", 80)?;
     wait_until("503 from the unhealthy pool", Duration::from_secs(60), || {
         Ok(http_get(addr, "checked.test", "/").ok().filter(|(status, _)| *status == 503))
@@ -194,22 +199,34 @@ vhost "*" {
 #[test]
 #[ignore = "needs Docker"]
 fn a_udp_flood_against_a_dead_pool_logs_a_line_per_second() -> Result<()> {
-    let stack = Stack::up("udp-dead", EMPTY_COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", DEAD_UDP_CONFIG.to_owned())])?;
+    let stack = Stack::up(
+        "udp-dead",
+        EMPTY_COMPOSE,
+        &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", DEAD_UDP_CONFIG.to_owned())],
+    )?;
     wait_until("the dead pool unhealthy", Duration::from_secs(60), || {
         let out = stack.exec("keel", &["keel", "backend", "list", "--pool", "dead"])?;
         Ok(String::from_utf8_lossy(&out.stdout).contains("unhealthy").then_some(()))
     })?;
     // 100 datagrams every 50 ms: a burst would overflow the socket buffer.
-    let flood = "for i in $(seq 20); do for j in $(seq 100); do printf x > /dev/udp/127.0.0.1/5353; done; sleep 0.05; done";
+    let flood =
+        "for i in $(seq 20); do for j in $(seq 100); do printf x > /dev/udp/127.0.0.1/5353; done; sleep 0.05; done";
     let out = stack.exec("keel", &["bash", "-c", flood])?;
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     std::thread::sleep(Duration::from_secs(2));
 
     let logs = stack.logs("keel")?;
-    let lines: Vec<&str> = logs.lines().filter(|l| l.contains(r#""error":"no_backend""#) && l.contains(r#""type":"udp""#)).collect();
+    let lines: Vec<&str> =
+        logs.lines().filter(|l| l.contains(r#""error":"no_backend""#) && l.contains(r#""type":"udp""#)).collect();
     let dropped: u64 = lines
         .iter()
-        .map(|l| l.split(r#""packets_in":"#).nth(1).and_then(|r| r.split(',').next()).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0))
+        .map(|l| {
+            l.split(r#""packets_in":"#)
+                .nth(1)
+                .and_then(|r| r.split(',').next())
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(0)
+        })
         .sum();
     assert_eq!(dropped, 2000, "every dropped datagram is in the log");
     assert!(lines.len() <= 20, "{} lines for 2000 datagrams", lines.len());

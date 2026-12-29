@@ -57,7 +57,8 @@ vhost "*" {
 fn sample(stack: &Stack, series: &str) -> Result<f64> {
     let (status, body) = http_get(stack.addr("keel", 10790)?, "metrics", "/metrics")?;
     anyhow::ensure!(status == 200, "GET /metrics: {status}");
-    let line = body.lines().find(|l| l.starts_with(series)).ok_or_else(|| anyhow::anyhow!("no {series} in:\n{body}"))?;
+    let line =
+        body.lines().find(|l| l.starts_with(series)).ok_or_else(|| anyhow::anyhow!("no {series} in:\n{body}"))?;
     Ok(line.rsplit(' ').next().unwrap_or_default().parse()?)
 }
 
@@ -82,7 +83,8 @@ fn requests_reach(stack: &Stack, want: f64) -> Result<()> {
 #[test]
 #[ignore = "needs Docker"]
 fn one_endpoint_counts_every_worker_and_outlives_a_killed_one() -> Result<()> {
-    let stack = Stack::up("metrics", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("metrics", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/").ok().filter(|(status, _)| *status == 200))
@@ -155,7 +157,11 @@ fn pool_backends(stack: &Stack, pool: &str, state: &str) -> Result<f64> {
 #[test]
 #[ignore = "needs Docker"]
 fn backends_per_pool_by_state() -> Result<()> {
-    let stack = Stack::up("pool-backends", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", POOLS_CONFIG.to_owned())])?;
+    let stack = Stack::up(
+        "pool-backends",
+        COMPOSE,
+        &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", POOLS_CONFIG.to_owned())],
+    )?;
     wait_until("spare unhealthy", Duration::from_secs(60), || {
         Ok((pool_backends(&stack, "spare", "unhealthy").ok() == Some(1.0)).then_some(()))
     })?;
@@ -223,7 +229,11 @@ vhost "*" {
 #[test]
 #[ignore = "needs Docker"]
 fn cache_hits_and_misses_are_counted_per_route_and_tier() -> Result<()> {
-    let stack = Stack::up("cache-metrics", COMPOSE, &[("node.hcl", CACHE_NODE.to_owned()), ("config/keel.hcl", CACHE_CONFIG.to_owned())])?;
+    let stack = Stack::up(
+        "cache-metrics",
+        COMPOSE,
+        &[("node.hcl", CACHE_NODE.to_owned()), ("config/keel.hcl", CACHE_CONFIG.to_owned())],
+    )?;
     let addr = stack.addr("keel", 80)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/cached").ok().filter(|(status, _)| *status == 200))
@@ -231,7 +241,9 @@ fn cache_hits_and_misses_are_counted_per_route_and_tier() -> Result<()> {
     // The first request was the miss that filled the cache.
     assert_eq!(http_get(addr, "e2e.test", "/cached")?.0, 200);
     let hit = r#"keel_cache_requests_total{pool="web",vhost="*",result="hit"}"#;
-    wait_until("the hit counted", Duration::from_secs(10), || Ok((sample(&stack, hit).ok() == Some(1.0)).then_some(())))?;
+    wait_until("the hit counted", Duration::from_secs(10), || {
+        Ok((sample(&stack, hit).ok() == Some(1.0)).then_some(()))
+    })?;
     assert_eq!(sample(&stack, r#"keel_cache_requests_total{pool="web",vhost="*",result="miss"}"#)?, 1.0);
     assert_eq!(sample(&stack, r#"keel_cache_hits_total{tier="memory"}"#)?, 1.0);
     // A hit is a request of its route like any other.

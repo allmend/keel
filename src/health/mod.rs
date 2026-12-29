@@ -202,7 +202,8 @@ impl Supervisor {
             backends.retain(|(pool, addr), _| wanted.get(pool).is_some_and(|(_, _, addrs)| addrs.contains(addr)));
             for (pool, (_, _, addrs)) in &wanted {
                 for addr in addrs {
-                    let c = backends.entry((pool.clone(), *addr)).or_insert_with(|| Arc::new(Checked::new(pool, *addr)));
+                    let c =
+                        backends.entry((pool.clone(), *addr)).or_insert_with(|| Arc::new(Checked::new(pool, *addr)));
                     if !self.running.contains_key(pool) {
                         c.reset_streaks();
                     }
@@ -215,7 +216,9 @@ impl Supervisor {
             }
             let service = HealthService::build(&hc, &pool, &addrs, Arc::clone(&self.table));
             let shutdown = self.shutdown.clone();
-            let task = tokio::spawn(async move { pingora::services::background::BackgroundService::start(&service, shutdown).await });
+            let task = tokio::spawn(async move {
+                pingora::services::background::BackgroundService::start(&service, shutdown).await
+            });
             self.running.insert(pool, (recipe, task));
         }
     }
@@ -356,9 +359,7 @@ impl Probe for UdpProbe {
         let mut buf = [0u8; 64];
         match tokio::time::timeout(self.timeout, sock.recv(&mut buf)).await {
             Ok(Ok(_)) => Ok(()),
-            Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                Err("port unreachable".to_owned())
-            }
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Err("port unreachable".to_owned()),
             Ok(Err(e)) => Err(io_reason(&e)),
             Err(_) => Ok(()), // no ICMP error within the timeout
         }
@@ -399,29 +400,17 @@ impl Probe for HttpProbe {
         peer.options.verify_cert = false;
         peer.options.verify_hostname = false;
 
-        let (mut session, _) = self
-            .connector
-            .get_http_session(&peer)
-            .await
-            .map_err(|e| format!("connect: {}", e.etype().as_str()))?;
+        let (mut session, _) =
+            self.connector.get_http_session(&peer).await.map_err(|e| format!("connect: {}", e.etype().as_str()))?;
 
         let mut req = RequestHeader::build("GET", self.path.as_bytes(), None)
             .map_err(|e| format!("request: {}", e.etype().as_str()))?;
         let _ = req.insert_header("Host", host);
         let _ = req.insert_header("User-Agent", "keel-health");
-        session
-            .write_request_header(Box::new(req))
-            .await
-            .map_err(|e| format!("write: {}", e.etype().as_str()))?;
-        session
-            .finish_request_body()
-            .await
-            .map_err(|e| format!("write: {}", e.etype().as_str()))?;
+        session.write_request_header(Box::new(req)).await.map_err(|e| format!("write: {}", e.etype().as_str()))?;
+        session.finish_request_body().await.map_err(|e| format!("write: {}", e.etype().as_str()))?;
         session.set_read_timeout(Some(self.timeout));
-        session
-            .read_response_header()
-            .await
-            .map_err(|e| format!("read: {}", e.etype().as_str()))?;
+        session.read_response_header().await.map_err(|e| format!("read: {}", e.etype().as_str()))?;
 
         let status = session.response_header().map(|r| r.status.as_u16()).unwrap_or(0);
         let accepted = if self.expect_status.is_empty() {
@@ -435,10 +424,8 @@ impl Probe for HttpProbe {
 
         // Always drain the body so the connection ends cleanly.
         let mut body = Vec::new();
-        while let Some(chunk) = session
-            .read_response_body()
-            .await
-            .map_err(|e| format!("read body: {}", e.etype().as_str()))?
+        while let Some(chunk) =
+            session.read_response_body().await.map_err(|e| format!("read body: {}", e.etype().as_str()))?
         {
             if self.expect_body.is_some() && body.len() < BODY_CAP {
                 body.extend_from_slice(&chunk);
@@ -459,9 +446,7 @@ fn io_reason(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::ConnectionRefused => "connection refused".to_owned(),
         std::io::ErrorKind::TimedOut => "timeout".to_owned(),
-        std::io::ErrorKind::NetworkUnreachable | std::io::ErrorKind::HostUnreachable => {
-            "unreachable".to_owned()
-        }
+        std::io::ErrorKind::NetworkUnreachable | std::io::ErrorKind::HostUnreachable => "unreachable".to_owned(),
         _ => e.to_string(),
     }
 }
@@ -501,7 +486,11 @@ impl Rng {
 
     /// Uniform-ish value in `0..n` (`0` when `n == 0`).
     pub fn below(&mut self, n: u64) -> u64 {
-        if n == 0 { 0 } else { self.next() % n }
+        if n == 0 {
+            0
+        } else {
+            self.next() % n
+        }
     }
 }
 
@@ -534,17 +523,23 @@ mod tests {
         let other: SocketAddr = "127.0.0.7:2".parse().unwrap();
         table.backends.write().unwrap().insert(("hc".to_owned(), other), Arc::new(Checked::new("hc", other)));
         table.observe("hc", other, &fail, 2, 3);
-        assert_eq!(crate::metrics::BackendSeries::new("hc", "127.0.0.7:2").verdict(), Some(false), "a first failure is unhealthy at once");
+        assert_eq!(
+            crate::metrics::BackendSeries::new("hc", "127.0.0.7:2").verdict(),
+            Some(false),
+            "a first failure is unhealthy at once"
+        );
         // A restarted prober continues from the verdict it left.
         worker_view.set_healthy(false);
         assert!(!Checked::new("hc", addr).healthy.load(Ordering::Relaxed));
     }
 
-
     #[tokio::test]
     async fn the_supervisor_follows_the_config() {
         let cfg = |backends: &str, path: &str| {
-            crate::config::parse(&format!("pool \"sv\" {{\n  health_check \"http\" {{\n    path = \"{path}\"\n  }}\n\n{backends}}}\n")).unwrap()
+            crate::config::parse(&format!(
+                "pool \"sv\" {{\n  health_check \"http\" {{\n    path = \"{path}\"\n  }}\n\n{backends}}}\n"
+            ))
+            .unwrap()
         };
         let (_tx, shutdown) = tokio::sync::watch::channel(false);
         let mut sv = Supervisor::new(shutdown);
@@ -557,8 +552,15 @@ mod tests {
         assert_eq!(sv.running["sv"].1.id(), task, "unchanged: the same task");
         sv.apply(&cfg("  backend \"127.0.3.1:1\" {}\n  backend \"127.0.3.2:1\" {}\n", "/health"));
         assert_ne!(sv.running["sv"].1.id(), task, "changed: a new task");
-        assert_eq!(sv.table.checked("sv", a).map(|c| c.healthy.load(Ordering::Relaxed)), Some(false), "a's verdict kept");
-        assert!(sv.table.checked("sv", b).is_some_and(|c| c.initializing.load(Ordering::Relaxed)), "b starts without one");
+        assert_eq!(
+            sv.table.checked("sv", a).map(|c| c.healthy.load(Ordering::Relaxed)),
+            Some(false),
+            "a's verdict kept"
+        );
+        assert!(
+            sv.table.checked("sv", b).is_some_and(|c| c.initializing.load(Ordering::Relaxed)),
+            "b starts without one"
+        );
         sv.apply(&crate::config::parse("pool \"sv\" {\n  backend \"127.0.3.1:1\" {}\n}\n").unwrap());
         assert!(sv.running.is_empty() && sv.table.checked("sv", a).is_none(), "check removed: stopped");
     }

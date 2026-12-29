@@ -89,7 +89,8 @@ fn keel_procs(stack: &Stack) -> Result<(Proc, Vec<Proc>, Vec<Proc>)> {
         .iter()
         .find(|p| !keel.iter().any(|q| q.pid == p.ppid))
         .ok_or_else(|| anyhow::anyhow!("no keel master in {procs:?}"))?;
-    let (controls, workers) = keel.iter().filter(|p| p.ppid == master.pid).map(|p| (*p).clone()).partition(|p| p.uid == control);
+    let (controls, workers) =
+        keel.iter().filter(|p| p.ppid == master.pid).map(|p| (*p).clone()).partition(|p| p.uid == control);
     Ok(((*master).clone(), controls, workers))
 }
 
@@ -112,7 +113,8 @@ fn drained(stack: &Stack) -> Result<bool> {
 #[test]
 #[ignore = "needs Docker"]
 fn root_master_binds_privileged_ports_and_workers_drop_privileges() -> Result<()> {
-    let stack = Stack::up("privileges", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("privileges", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     serving(&stack)?;
 
     let logs = stack.logs("keel")?;
@@ -138,7 +140,8 @@ fn root_master_binds_privileged_ports_and_workers_drop_privileges() -> Result<()
 #[test]
 #[ignore = "needs Docker"]
 fn killed_worker_is_replaced_under_its_index() -> Result<()> {
-    let stack = Stack::up("respawn", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("respawn", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     serving(&stack)?;
 
     let logs = stack.logs("keel")?;
@@ -251,7 +254,8 @@ fn a_single_node_is_a_cluster_of_one_without_a_peer_port() -> Result<()> {
 #[test]
 #[ignore = "needs Docker"]
 fn workers_cannot_read_the_state_directory() -> Result<()> {
-    let stack = Stack::up("state-private", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("state-private", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     serving(&stack)?;
     wait_until("node key written", Duration::from_secs(30), || {
         Ok(stack.exec("keel", &["test", "-f", "/var/lib/keel/node.key"])?.status.success().then_some(()))
@@ -259,7 +263,8 @@ fn workers_cannot_read_the_state_directory() -> Result<()> {
     let control = control_uid(&stack)?.to_string();
     for (uid, can) in [(NOBODY.to_string(), false), (control, true)] {
         for file in ["/var/lib/keel/node.key", "/var/lib/keel/raft/store.redb"] {
-            let out = stack.exec("keel", &["setpriv", "--reuid", &uid, "--regid", &uid, "--clear-groups", "cat", file])?;
+            let out =
+                stack.exec("keel", &["setpriv", "--reuid", &uid, "--regid", &uid, "--clear-groups", "cat", file])?;
             assert_eq!(out.status.success(), can, "uid {uid} reading {file}");
         }
     }
@@ -269,7 +274,8 @@ fn workers_cannot_read_the_state_directory() -> Result<()> {
 #[test]
 #[ignore = "needs Docker"]
 fn a_drain_outlives_a_control_worker_and_a_worker_restart() -> Result<()> {
-    let stack = Stack::up("drain-restarts", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("drain-restarts", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     serving(&stack)?;
     wait_until("the node leads", Duration::from_secs(30), || {
         Ok(keel(&stack, &["cluster", "status"]).ok().filter(|s| s.contains("leader")))
@@ -357,7 +363,8 @@ vhost "*" {
   pool = "web"
 }
 "#;
-    let stack = Stack::up("non-root", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("non-root", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 8080)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/").ok().filter(|(status, _)| *status == 200))
@@ -377,7 +384,8 @@ vhost "*" {
     let before: Vec<usize> = children.iter().map(|p| sockets(*p)).collect::<Result<_>>()?;
 
     // Idle connections stay with the worker that accepted them.
-    let held: Vec<std::net::TcpStream> = (0..100).map(|_| std::net::TcpStream::connect(addr)).collect::<std::io::Result<_>>()?;
+    let held: Vec<std::net::TcpStream> =
+        (0..100).map(|_| std::net::TcpStream::connect(addr)).collect::<std::io::Result<_>>()?;
     std::thread::sleep(Duration::from_secs(2));
     let after: Vec<usize> = children.iter().map(|p| sockets(*p)).collect::<Result<_>>()?;
     drop(held);

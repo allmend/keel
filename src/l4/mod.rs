@@ -99,7 +99,8 @@ impl TcpProxyApp {
         if let Some(cfg) = &self.server_tls {
             let acceptor = tokio_rustls::TlsAcceptor::from(Arc::clone(cfg));
             let accepted = tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(plain.take().unwrap())).await;
-            let accepted = accepted.unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "handshake timed out")));
+            let accepted = accepted
+                .unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "handshake timed out")));
             match accepted {
                 Ok(tls) => {
                     let (_, conn) = tls.get_ref();
@@ -119,7 +120,8 @@ impl TcpProxyApp {
         }
 
         let connected = tokio::time::timeout(self.connect_timeout, TcpStream::connect(backend)).await;
-        let connected = connected.unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timed out")));
+        let connected =
+            connected.unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timed out")));
         let upstream = match connected {
             Ok(s) => {
                 self.pools.report_success(&self.pool, backend);
@@ -140,7 +142,8 @@ impl TcpProxyApp {
                 let name = ServerName::IpAddress(backend.ip().into());
                 let connector = tokio_rustls::TlsConnector::from(Arc::clone(cfg));
                 let connected = tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, connector.connect(name, upstream)).await;
-                let connected = connected.unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "handshake timed out")));
+                let connected = connected
+                    .unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "handshake timed out")));
                 match connected {
                     Ok(mut tls_upstream) => copy(&mut client, &mut tls_upstream, shutdown, self.idle_timeout).await,
                     Err(e) => {
@@ -165,7 +168,13 @@ impl TcpProxyApp {
         out
     }
 
-    fn log(&self, client_addr: Option<String>, backend: Option<SocketAddr>, out: &Outcome, started: std::time::Instant) {
+    fn log(
+        &self,
+        client_addr: Option<String>,
+        backend: Option<SocketAddr>,
+        out: &Outcome,
+        started: std::time::Instant,
+    ) {
         let tls = out.tls.clone().unwrap_or_default();
         self.access_logger.log_tcp(&TcpLogEntry {
             timestamp: crate::access_log::timestamp_now(),
@@ -194,7 +203,12 @@ impl TcpProxyApp {
 /// connections — there is no in-flight request boundary to wait for).
 /// Returns (client→backend bytes, backend→client bytes, error); the counts
 /// include what moved before an early end.
-async fn copy<A, B>(client: &mut A, upstream: &mut B, shutdown: &ShutdownWatch, idle: Duration) -> (u64, u64, Option<&'static str>)
+async fn copy<A, B>(
+    client: &mut A,
+    upstream: &mut B,
+    shutdown: &ShutdownWatch,
+    idle: Duration,
+) -> (u64, u64, Option<&'static str>)
 where
     A: AsyncRead + AsyncWrite + Unpin,
     B: AsyncRead + AsyncWrite + Unpin,
@@ -253,7 +267,13 @@ where
 /// flushing as it goes. A peer that drops the TCP connection
 /// without a TLS close_notify surfaces as `UnexpectedEof` from rustls; many
 /// TCP clients close that way, so it counts as a normal end, not an error.
-async fn pump<R, W>(r: &mut R, w: &mut W, total: &AtomicU64, active: &AtomicU64, started: Instant) -> Option<&'static str>
+async fn pump<R, W>(
+    r: &mut R,
+    w: &mut W,
+    total: &AtomicU64,
+    active: &AtomicU64,
+    started: Instant,
+) -> Option<&'static str>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -286,17 +306,11 @@ where
 
 #[async_trait]
 impl ServerApp for TcpProxyApp {
-    async fn process_new(
-        self: &Arc<Self>,
-        session: Stream,
-        shutdown: &ShutdownWatch,
-    ) -> Option<Stream> {
+    async fn process_new(self: &Arc<Self>, session: Stream, shutdown: &ShutdownWatch) -> Option<Stream> {
         let started = std::time::Instant::now();
         let _open = crate::drain::Open::new();
         let mut session = session;
-        let mut client_addr = session
-            .get_socket_digest()
-            .and_then(|d| d.peer_addr().map(|a| a.to_string()));
+        let mut client_addr = session.get_socket_digest().and_then(|d| d.peer_addr().map(|a| a.to_string()));
 
         // The header comes before TLS on the wire, so it is read here, ahead
         // of any termination in `splice`.
@@ -407,9 +421,14 @@ mod tests {
         addr
     }
 
-    fn app(mode: TlsMode, server_tls: Option<Arc<rustls::ServerConfig>>, client_tls: Option<Arc<rustls::ClientConfig>>) -> Arc<TcpProxyApp> {
+    fn app(
+        mode: TlsMode,
+        server_tls: Option<Arc<rustls::ServerConfig>>,
+        client_tls: Option<Arc<rustls::ClientConfig>>,
+    ) -> Arc<TcpProxyApp> {
         let pools = Arc::new(PoolRegistry::new(HashMap::new(), HashMap::new(), HashMap::new()));
-        let access_logger = Arc::new(AccessLogger::new(&crate::config::AccessLogConfig { enabled: false, dir: "-".into() }));
+        let access_logger =
+            Arc::new(AccessLogger::new(&crate::config::AccessLogConfig { enabled: false, dir: "-".into() }));
         Arc::new(TcpProxyApp {
             listener: "test".into(),
             pool: "p".into(),
@@ -551,7 +570,11 @@ mod tests {
         let backend = tls_echo_backend(&back_cert, &back_key).await;
 
         // No verification: any backend certificate is accepted.
-        let (addr, h, _keep) = serve_one(app(TlsMode::Reencrypt, Some(server_tls.clone()), Some(crate::tls::insecure_client_config())), backend).await;
+        let (addr, h, _keep) = serve_one(
+            app(TlsMode::Reencrypt, Some(server_tls.clone()), Some(crate::tls::insecure_client_config())),
+            backend,
+        )
+        .await;
         let mut c = tls_client(addr, "cache.example.test").await;
         c.write_all(b"secret").await.unwrap();
         let mut buf = [0u8; 6];
@@ -562,7 +585,8 @@ mod tests {
 
         // Verification with the backend's certificate as the CA succeeds…
         let verifying = crate::tls::verifying_client_config(Some(back_cert.as_bytes())).unwrap();
-        let (addr, h, _keep) = serve_one(app(TlsMode::Reencrypt, Some(server_tls.clone()), Some(verifying)), backend).await;
+        let (addr, h, _keep) =
+            serve_one(app(TlsMode::Reencrypt, Some(server_tls.clone()), Some(verifying)), backend).await;
         let mut c = tls_client(addr, "cache.example.test").await;
         c.write_all(b"ok").await.unwrap();
         let mut buf = [0u8; 2];

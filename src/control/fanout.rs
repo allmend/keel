@@ -38,9 +38,15 @@ pub enum WorkerRequest {
     /// Liveness: the worker answers with its pid.
     Ping,
     Status,
-    BackendList { pool: String },
-    Drain { address: String },
-    Activate { address: String },
+    BackendList {
+        pool: String,
+    },
+    Drain {
+        address: String,
+    },
+    Activate {
+        address: String,
+    },
     Apply(Box<Applied>),
 }
 
@@ -67,10 +73,7 @@ pub struct Applied {
 /// socket out of a worker-writable directory stops a compromised worker from
 /// replacing it and answering operator commands in its place.
 pub fn worker_socket_dir(control_socket: &str) -> std::path::PathBuf {
-    Path::new(control_socket)
-        .parent()
-        .unwrap_or_else(|| Path::new("/var/run/keel"))
-        .join("workers")
+    Path::new(control_socket).parent().unwrap_or_else(|| Path::new("/var/run/keel")).join("workers")
 }
 
 /// Workers in the current generation; follows the applied config.
@@ -83,10 +86,7 @@ pub fn set_workers(n: usize) {
 
 /// The per-worker control socket for worker `index`.
 pub fn worker_socket_path(control_socket: &str, index: usize) -> String {
-    worker_socket_dir(control_socket)
-        .join(format!("worker-{index}.sock"))
-        .to_string_lossy()
-        .into_owned()
+    worker_socket_dir(control_socket).join(format!("worker-{index}.sock")).to_string_lossy().into_owned()
 }
 
 /// What a drain actually achieved across the workers.
@@ -110,7 +110,12 @@ pub struct WorkerFanout {
 impl WorkerFanout {
     pub fn new(control_socket: &str, workers: usize) -> Self {
         WORKERS.store(workers, std::sync::atomic::Ordering::Relaxed);
-        WorkerFanout { control_socket: control_socket.to_owned(), fixed: None, started_at: Instant::now(), health: None }
+        WorkerFanout {
+            control_socket: control_socket.to_owned(),
+            fixed: None,
+            started_at: Instant::now(),
+            health: None,
+        }
     }
 
     /// One socket per worker of the current generation.
@@ -118,7 +123,9 @@ impl WorkerFanout {
         if let Some(fixed) = &self.fixed {
             return fixed.clone();
         }
-        (0..WORKERS.load(std::sync::atomic::Ordering::Relaxed)).map(|i| worker_socket_path(&self.control_socket, i)).collect()
+        (0..WORKERS.load(std::sync::atomic::Ordering::Relaxed))
+            .map(|i| worker_socket_path(&self.control_socket, i))
+            .collect()
     }
 
     /// Answer `status` with the health checks' failure reasons.
@@ -205,17 +212,13 @@ impl WorkerFanout {
         // legitimately disagree — it may still be on the config a reload has
         // already given the others.
         if responses.iter().all(|r| !r.ok) {
-            return ControlResponse::err(
-                first_error(&responses).unwrap_or_else(|| format!("pool '{pool}' not found")),
-            );
+            return ControlResponse::err(first_error(&responses).unwrap_or_else(|| format!("pool '{pool}' not found")));
         }
         let mut backends = merge_backends(
             responses
                 .iter()
                 .filter(|r| r.ok)
-                .filter_map(|r| {
-                    r.data.as_ref().and_then(|d| d.get("backends")).and_then(Value::as_array)
-                })
+                .filter_map(|r| r.data.as_ref().and_then(|d| d.get("backends")).and_then(Value::as_array))
                 .map(Vec::as_slice),
         );
         self.add_reasons(pool, &mut backends);
@@ -282,7 +285,11 @@ impl WorkerFanout {
             let (path, line) = (path.clone(), line.clone());
             calls.spawn(async move {
                 let pid = match ask_one(&path, &line).await {
-                    Ok(r) => r.data.and_then(|d| d["pid"].as_u64()).map(|p| p as u32).ok_or_else(|| "no pid in the answer".to_owned()),
+                    Ok(r) => r
+                        .data
+                        .and_then(|d| d["pid"].as_u64())
+                        .map(|p| p as u32)
+                        .ok_or_else(|| "no pid in the answer".to_owned()),
                     Err(e) => Err(e.to_string()),
                 };
                 (index, pid)
@@ -363,16 +370,12 @@ async fn ask_one(path: &str, line: &str) -> anyhow::Result<ControlResponse> {
 /// The first failure's message. A response can be `ok: false` with no text,
 /// so fall back to a generic message rather than reporting no error at all.
 fn first_error(responses: &[ControlResponse]) -> Option<String> {
-    responses
-        .iter()
-        .find(|r| !r.ok)
-        .map(|r| r.error.clone().unwrap_or_else(|| "worker reported a failure".into()))
+    responses.iter().find(|r| !r.ok).map(|r| r.error.clone().unwrap_or_else(|| "worker reported a failure".into()))
 }
 
 /// Connections a single worker reports for one backend address, across pools.
 fn connections_in(response: &ControlResponse, address: &str) -> i64 {
-    let Some(pools) = response.data.as_ref().and_then(|d| d.get("pools")).and_then(Value::as_array)
-    else {
+    let Some(pools) = response.data.as_ref().and_then(|d| d.get("pools")).and_then(Value::as_array) else {
         return 0;
     };
     pools
@@ -394,9 +397,7 @@ fn merge_pools(responses: &[ControlResponse]) -> Vec<Value> {
     let mut by_pool: HashMap<String, Vec<&Vec<Value>>> = HashMap::new();
 
     for response in responses {
-        let Some(pools) =
-            response.data.as_ref().and_then(|d| d.get("pools")).and_then(Value::as_array)
-        else {
+        let Some(pools) = response.data.as_ref().and_then(|d| d.get("pools")).and_then(Value::as_array) else {
             continue;
         };
         for pool in pools {
@@ -491,11 +492,7 @@ mod tests {
     use tokio::io::AsyncBufReadExt;
 
     fn resp(pools: Value) -> ControlResponse {
-        ControlResponse {
-            ok: true,
-            data: Some(json!({ "uptime_secs": 1, "pools": pools })),
-            error: None,
-        }
+        ControlResponse { ok: true, data: Some(json!({ "uptime_secs": 1, "pools": pools })), error: None }
     }
 
     fn backend(address: &str, state: &str, conns: i64, health: &str) -> Value {
@@ -566,8 +563,7 @@ mod tests {
     /// a failure into "no error" and let it be merged as data.
     #[test]
     fn first_error_falls_back_when_a_failure_carries_no_message() {
-        let responses =
-            vec![ControlResponse { ok: false, data: None, error: None }];
+        let responses = vec![ControlResponse { ok: false, data: None, error: None }];
         assert_eq!(first_error(&responses).as_deref(), Some("worker reported a failure"));
     }
 
@@ -664,9 +660,6 @@ mod tests {
 
     #[test]
     fn worker_sockets_live_in_a_subdirectory_of_the_instance_socket() {
-        assert_eq!(
-            worker_socket_path("/var/run/keel/keel.sock", 2),
-            "/var/run/keel/workers/worker-2.sock"
-        );
+        assert_eq!(worker_socket_path("/var/run/keel/keel.sock", 2), "/var/run/keel/workers/worker-2.sock");
     }
 }

@@ -68,7 +68,8 @@ vhost "*" {
 #[test]
 #[ignore = "needs Docker"]
 fn no_traffic_before_the_first_probe() -> Result<()> {
-    let stack = Stack::up("first-probe", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("first-probe", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     // From the first answer on: every request reaches the live backend.
     let deadline = Instant::now() + Duration::from_secs(60);

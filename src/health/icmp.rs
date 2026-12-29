@@ -233,9 +233,9 @@ fn checksum(data: &[u8]) -> u16 {
 /// Whether any pool configured an `icmp` probe — the master opens sockets
 /// only then.
 pub fn needed(cfg: &crate::config::Config) -> bool {
-    cfg.pools.values().any(|p| {
-        matches!(p.health_check.as_ref().map(|h| &h.probe), Some(crate::config::ProbeConfig::Icmp))
-    })
+    cfg.pools
+        .values()
+        .any(|p| matches!(p.health_check.as_ref().map(|h| &h.probe), Some(crate::config::ProbeConfig::Icmp)))
 }
 
 #[cfg(test)]

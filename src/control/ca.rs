@@ -31,10 +31,9 @@ impl ControlCa {
         let key_path = Path::new(dir).join("ca.key");
 
         if cert_path.exists() && key_path.exists() {
-            let cert_pem = std::fs::read_to_string(&cert_path)
-                .with_context(|| format!("read {}", cert_path.display()))?;
-            let key_pem = std::fs::read_to_string(&key_path)
-                .with_context(|| format!("read {}", key_path.display()))?;
+            let cert_pem =
+                std::fs::read_to_string(&cert_path).with_context(|| format!("read {}", cert_path.display()))?;
+            let key_pem = std::fs::read_to_string(&key_path).with_context(|| format!("read {}", key_path.display()))?;
             return Self::from_pems(cert_pem, key_pem);
         }
 
@@ -68,8 +67,8 @@ impl ControlCa {
 
     fn from_pems(cert_pem: String, key_pem: String) -> Result<Self> {
         let key = KeyPair::from_pem(&key_pem).context("parse control CA key")?;
-        let issuer = Issuer::from_ca_cert_pem(&cert_pem, key)
-            .map_err(|e| anyhow::anyhow!("parse control CA cert: {e}"))?;
+        let issuer =
+            Issuer::from_ca_cert_pem(&cert_pem, key).map_err(|e| anyhow::anyhow!("parse control CA cert: {e}"))?;
         Ok(Self { issuer, ca_cert_pem: cert_pem, ca_key_pem: key_pem })
     }
 
@@ -79,9 +78,8 @@ impl ControlCa {
         let mut params = CertificateParams::default();
         params.is_ca = IsCa::NoCa;
         params.distinguished_name.push(rcgen::DnType::CommonName, SERVER_NAME);
-        params.subject_alt_names = vec![rcgen::SanType::DnsName(
-            SERVER_NAME.try_into().map_err(|e| anyhow::anyhow!("SAN: {e:?}"))?,
-        )];
+        params.subject_alt_names =
+            vec![rcgen::SanType::DnsName(SERVER_NAME.try_into().map_err(|e| anyhow::anyhow!("SAN: {e:?}"))?)];
         let cert = params.signed_by(&key, &self.issuer)?;
         Ok((cert.pem(), key.serialize_pem()))
     }

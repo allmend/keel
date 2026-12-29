@@ -4,8 +4,8 @@ use std::sync::Arc;
 use openraft::error::{InstallSnapshotError, NetworkError, RPCError, RaftError, Unreachable};
 use openraft::network::RPCOption;
 use openraft::raft::{
-    AppendEntriesRequest, AppendEntriesResponse, InstallSnapshotRequest, InstallSnapshotResponse,
-    VoteRequest, VoteResponse,
+    AppendEntriesRequest, AppendEntriesResponse, InstallSnapshotRequest, InstallSnapshotResponse, VoteRequest,
+    VoteResponse,
 };
 use openraft::{BasicNode, RaftNetwork, RaftNetworkFactory};
 use rustls::pki_types::ServerName;
@@ -29,21 +29,34 @@ pub enum RpcRequest {
     InstallSnapshot(InstallSnapshotRequest<TypeConfig>),
     /// Ask the receiving node (must be the leader) to remove `node_id` from
     /// the cluster membership. Sent by a follower that is stepping down.
-    StepDown { node_id: NodeId },
+    StepDown {
+        node_id: NodeId,
+    },
     /// Ask the receiving node (must be the leader) to admit a joining node.
     /// Sent by the member that received the join; it issues the certificate.
-    Join { node_id: NodeId, addr: String },
+    Join {
+        node_id: NodeId,
+        addr: String,
+    },
     /// Ask the receiving node (must be the leader) to commit a config version.
     /// Sent by the member an operator pushed to.
-    PushConfig { files: crate::config::FileSet },
+    PushConfig {
+        files: crate::config::FileSet,
+    },
     /// Ask the receiving node (must be the leader) to replace the control CA.
     RevokeOperatorCredentials,
     /// Ask the receiving node (must be the leader) to commit a drain.
-    Drain { address: String },
+    Drain {
+        address: String,
+    },
     /// Ask the receiving node (must be the leader) to commit an activation.
-    Activate { address: String },
+    Activate {
+        address: String,
+    },
     /// Ask the receiving node (must be the leader) to remove a member for good.
-    Remove { node_id: NodeId },
+    Remove {
+        node_id: NodeId,
+    },
     /// Ask the receiving node to start an election now. Sent by the leader
     /// it follows, which is stopping and hands leadership over.
     Elect,
@@ -128,25 +141,20 @@ impl ClusterNetwork {
     {
         let body = serde_json::to_vec(req).map_err(|e| network(&io::Error::new(io::ErrorKind::InvalidData, e)))?;
 
-        let tcp = TcpStream::connect(&self.target_addr)
-            .await
-            .map_err(|e| CallError::Unreachable(Unreachable::new(&e)))?;
+        let tcp =
+            TcpStream::connect(&self.target_addr).await.map_err(|e| CallError::Unreachable(Unreachable::new(&e)))?;
 
         let connector = TlsConnector::from(Arc::clone(&self.tls));
-        let domain: ServerName<'static> =
-            ServerName::try_from("keel-cluster").expect("static valid server name");
-        let mut stream = connector
-            .connect(domain, tcp)
-            .await
-            .map_err(|e| CallError::Unreachable(Unreachable::new(&e)))?;
+        let domain: ServerName<'static> = ServerName::try_from("keel-cluster").expect("static valid server name");
+        let mut stream =
+            connector.connect(domain, tcp).await.map_err(|e| CallError::Unreachable(Unreachable::new(&e)))?;
 
         stream.write_all(&(body.len() as u32).to_be_bytes()).await.map_err(|e| network(&e))?;
         stream.write_all(&body).await.map_err(|e| network(&e))?;
         stream.flush().await.map_err(|e| network(&e))?;
 
-        let buf = crate::cluster::read_frame(&mut stream, crate::cluster::MAX_RPC_FRAME)
-            .await
-            .map_err(|e| network(&e))?;
+        let buf =
+            crate::cluster::read_frame(&mut stream, crate::cluster::MAX_RPC_FRAME).await.map_err(|e| network(&e))?;
 
         let resp: RpcResponse<Resp> =
             serde_json::from_slice(&buf).map_err(|e| network(&io::Error::new(io::ErrorKind::InvalidData, e)))?;
@@ -208,7 +216,12 @@ pub(crate) async fn send_elect(addr: &str, tls: Arc<rustls::ClientConfig>) -> an
 }
 
 /// Forward a drain, or an activation, to the leader.
-pub(crate) async fn send_drained(leader_addr: &str, tls: Arc<rustls::ClientConfig>, address: String, drain: bool) -> anyhow::Result<()> {
+pub(crate) async fn send_drained(
+    leader_addr: &str,
+    tls: Arc<rustls::ClientConfig>,
+    address: String,
+    drain: bool,
+) -> anyhow::Result<()> {
     let mut net = ClusterNetwork { target_addr: leader_addr.to_owned(), tls };
     let (request, what) =
         if drain { (RpcRequest::Drain { address }, "drain") } else { (RpcRequest::Activate { address }, "activate") };
@@ -220,7 +233,11 @@ pub(crate) async fn send_drained(leader_addr: &str, tls: Arc<rustls::ClientConfi
 }
 
 /// Forward `keel cluster remove` to the leader; returns its report.
-pub(crate) async fn send_remove(leader_addr: &str, tls: Arc<rustls::ClientConfig>, node_id: NodeId) -> anyhow::Result<String> {
+pub(crate) async fn send_remove(
+    leader_addr: &str,
+    tls: Arc<rustls::ClientConfig>,
+    node_id: NodeId,
+) -> anyhow::Result<String> {
     let mut net = ClusterNetwork { target_addr: leader_addr.to_owned(), tls };
     let reply: StepDownReply = net
         .call(&RpcRequest::Remove { node_id })
@@ -248,8 +265,7 @@ impl RaftNetwork<TypeConfig> for ClusterNetwork {
         &mut self,
         rpc: AppendEntriesRequest<TypeConfig>,
         _opt: RPCOption,
-    ) -> Result<AppendEntriesResponse<NodeId>, RPCError<NodeId, BasicNode, RaftError<NodeId>>>
-    {
+    ) -> Result<AppendEntriesResponse<NodeId>, RPCError<NodeId, BasicNode, RaftError<NodeId>>> {
         self.call(&RpcRequest::AppendEntries(rpc)).await.map_err(RPCError::from)
     }
 
@@ -257,10 +273,8 @@ impl RaftNetwork<TypeConfig> for ClusterNetwork {
         &mut self,
         rpc: InstallSnapshotRequest<TypeConfig>,
         _opt: RPCOption,
-    ) -> Result<
-        InstallSnapshotResponse<NodeId>,
-        RPCError<NodeId, BasicNode, RaftError<NodeId, InstallSnapshotError>>,
-    > {
+    ) -> Result<InstallSnapshotResponse<NodeId>, RPCError<NodeId, BasicNode, RaftError<NodeId, InstallSnapshotError>>>
+    {
         self.call(&RpcRequest::InstallSnapshot(rpc)).await.map_err(RPCError::from)
     }
 

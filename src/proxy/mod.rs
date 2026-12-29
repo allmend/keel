@@ -37,8 +37,8 @@ fn error_reason(e: &Error) -> &'static str {
         (ErrorSource::Downstream, _) => "downstream",
         (
             _,
-            ConnectTimedout | ConnectRefused | ConnectNoRoute | TLSHandshakeFailure | TLSHandshakeTimedout | InvalidCert
-            | HandshakeError | ConnectError | ConnectProxyFailure | BindError | SocketError,
+            ConnectTimedout | ConnectRefused | ConnectNoRoute | TLSHandshakeFailure | TLSHandshakeTimedout
+            | InvalidCert | HandshakeError | ConnectError | ConnectProxyFailure | BindError | SocketError,
         ) => "upstream_connect",
         (ErrorSource::Upstream, ReadTimedout | WriteTimedout) => "upstream_timeout",
         (ErrorSource::Upstream, _) => "upstream",
@@ -153,8 +153,7 @@ fn requested_host_or<'a>(req: &'a pingora::http::RequestHeader, fallback: &'a st
 /// `x;for=1.2.3.4` would add parameters to a header the backend trusts.
 fn forwarded_value(v: &str) -> String {
     const TOKEN_EXTRA: &[u8] = b"!#$%&'*+-.^_`|~";
-    let is_token = !v.is_empty()
-        && v.bytes().all(|b| b.is_ascii_alphanumeric() || TOKEN_EXTRA.contains(&b));
+    let is_token = !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || TOKEN_EXTRA.contains(&b));
     if is_token {
         v.to_owned()
     } else {
@@ -183,7 +182,10 @@ fn response_cacheability(
     resp: &pingora::http::ResponseHeader,
     now: std::time::SystemTime,
 ) -> RespCacheable {
-    use pingora::cache::{NoCacheReason, RespCacheable::{Cacheable, Uncacheable}};
+    use pingora::cache::{
+        NoCacheReason,
+        RespCacheable::{Cacheable, Uncacheable},
+    };
 
     // Status filter (default: 200 only)
     let status = resp.status.as_u16();
@@ -194,10 +196,7 @@ fn response_cacheability(
 
     // Content-type filter (empty = no restriction)
     if !rule.content_types.is_empty() {
-        let ct = resp.headers
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
+        let ct = resp.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
         // Strip parameters ("text/html; charset=utf-8" → "text/html")
         let ct_base = ct.split(';').next().unwrap_or(ct).trim();
         let matched = rule.content_types.iter().any(|pattern| {
@@ -267,7 +266,8 @@ impl KProxy {
         // The access-log fields, only when there is an access log to write.
         if self.access_logger.enabled() {
             ctx.method = req.method.to_string();
-            ctx.uri = req.uri.path_and_query().map(|pq| pq.as_str().to_owned()).unwrap_or_else(|| req.uri.path().to_owned());
+            ctx.uri =
+                req.uri.path_and_query().map(|pq| pq.as_str().to_owned()).unwrap_or_else(|| req.uri.path().to_owned());
             ctx.protocol = format!("{:?}", req.version);
             ctx.user_agent = session.get_header("user-agent").and_then(|v| v.to_str().ok()).map(|s| s.to_owned());
             ctx.client_addr_str = session.client_addr().and_then(|a| a.as_inet()).map(|a| a.to_string());
@@ -310,21 +310,12 @@ impl KProxy {
         let (real_ip, xff) = if matches!(mode, ForwardedMode::Append) {
             let trusted = fwd_cfg.map(|c| c.trusted_proxies.as_slice()).unwrap_or(&[]);
             if is_trusted_proxy(&client_ip, trusted) {
-                let existing = session
-                    .as_downstream()
-                    .get_header("x-forwarded-for")
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("");
-                let real = existing
-                    .split(',')
-                    .next()
-                    .and_then(|s| s.trim().parse::<IpAddr>().ok())
-                    .unwrap_or(client_ip);
-                let chain = if existing.is_empty() {
-                    client_ip.to_string()
-                } else {
-                    format!("{existing}, {client_ip}")
-                };
+                let existing =
+                    session.as_downstream().get_header("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("");
+                let real =
+                    existing.split(',').next().and_then(|s| s.trim().parse::<IpAddr>().ok()).unwrap_or(client_ip);
+                let chain =
+                    if existing.is_empty() { client_ip.to_string() } else { format!("{existing}, {client_ip}") };
                 (real, chain)
             } else {
                 (client_ip, client_ip.to_string())
@@ -347,12 +338,7 @@ impl KProxy {
         };
         upstream_request.insert_header(
             "forwarded",
-            format!(
-                "for={};proto={proto};host={}",
-                forwarded_value(&node),
-                forwarded_value(host)
-            )
-            .as_str(),
+            format!("for={};proto={proto};host={}", forwarded_value(&node), forwarded_value(host)).as_str(),
         )?;
 
         Ok(())
@@ -389,11 +375,7 @@ impl ProxyHttp for KProxy {
         }
     }
 
-    async fn request_filter(
-        &self,
-        session: &mut Session,
-        ctx: &mut Self::CTX,
-    ) -> pingora::Result<bool> {
+    async fn request_filter(&self, session: &mut Session, ctx: &mut Self::CTX) -> pingora::Result<bool> {
         let is_tls = session.digest().is_some_and(|d| d.ssl_digest.is_some());
         // First, so a request Keel answers itself is logged under its vhost.
         self.bind_route(session, ctx);
@@ -415,9 +397,7 @@ impl ProxyHttp for KProxy {
                             resp.insert_header("content-type", "text/plain")?;
                             resp.insert_header("content-length", body.len().to_string())?;
                             session.write_response_header(Box::new(resp), false).await?;
-                            session
-                                .write_response_body(Some(bytes::Bytes::from(body)), true)
-                                .await?;
+                            session.write_response_body(Some(bytes::Bytes::from(body)), true).await?;
                             ctx.answered = true;
                             return Ok(true);
                         }
@@ -440,7 +420,8 @@ impl ProxyHttp for KProxy {
             Some((431, "header_too_large"))
         } else {
             self.bind_route(session, ctx);
-            let length = session.req_header().headers.get("content-length").and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
+            let length =
+                session.req_header().headers.get("content-length").and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
             ctx.max_body.zip(length).is_some_and(|(max, length)| length > max).then_some((413, "body_too_large"))
         };
         if let Some((status, reason)) = refused {
@@ -459,7 +440,9 @@ impl ProxyHttp for KProxy {
         if let Some(list) = routing.access(&host, session.req_header().uri.path()) {
             self.bind_route(session, ctx);
             let forwarded_for = session.get_header("x-forwarded-for").and_then(|v| v.to_str().ok());
-            let client = ctx.client_ip.map(|peer| crate::access::client_ip(peer, forwarded_for, routing.trusted_proxies(&ctx.vhost)));
+            let client = ctx
+                .client_ip
+                .map(|peer| crate::access::client_ip(peer, forwarded_for, routing.trusted_proxies(&ctx.vhost)));
             if !client.is_some_and(|ip| list.permits(ip)) {
                 ctx.refused = Some("denied");
                 crate::metrics::record_lb_error(&ctx.pool, &ctx.vhost, "denied");
@@ -476,12 +459,7 @@ impl ProxyHttp for KProxy {
         if let Some(action) = routing.default_action(&host) {
             if let Some(url) = &action.redirect {
                 let location = if action.preserve_path {
-                    let path = session
-                        .req_header()
-                        .uri
-                        .path_and_query()
-                        .map(|pq| pq.as_str())
-                        .unwrap_or("/");
+                    let path = session.req_header().uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
                     format!("{}{path}", url.trim_end_matches('/'))
                 } else {
                     url.clone()
@@ -499,9 +477,7 @@ impl ProxyHttp for KProxy {
                 resp.insert_header("content-type", "text/plain")?;
                 resp.insert_header("content-length", body.len().to_string())?;
                 session.write_response_header(Box::new(resp), false).await?;
-                session
-                    .write_response_body(Some(bytes::Bytes::from(body)), true)
-                    .await?;
+                session.write_response_body(Some(bytes::Bytes::from(body)), true).await?;
                 ctx.answered = true;
                 return Ok(true);
             }
@@ -512,12 +488,7 @@ impl ProxyHttp for KProxy {
             return Ok(false);
         }
 
-        let path = session
-            .req_header()
-            .uri
-            .path_and_query()
-            .map(|pq| pq.as_str())
-            .unwrap_or("/");
+        let path = session.req_header().uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
         let host_bare = host.split(':').next().unwrap_or(&host);
         let location = format!("https://{host_bare}{path}");
 
@@ -529,11 +500,7 @@ impl ProxyHttp for KProxy {
         Ok(true)
     }
 
-    async fn upstream_peer(
-        &self,
-        session: &mut Session,
-        ctx: &mut Self::CTX,
-    ) -> pingora::Result<Box<HttpPeer>> {
+    async fn upstream_peer(&self, session: &mut Session, ctx: &mut Self::CTX) -> pingora::Result<Box<HttpPeer>> {
         self.bind_route(session, ctx);
         if ctx.series.is_none() {
             crate::metrics::record_lb_error("", &ctx.vhost, "no_route");
@@ -552,17 +519,11 @@ impl ProxyHttp for KProxy {
             _ => Vec::new(),
         };
 
-        let addr = self
-            .pools
-            .select_except(&pool_name, &key, ctx.retried_from)
-            .ok_or_else(|| {
-                crate::metrics::record_lb_error(&pool_name, &ctx.vhost, "no_backend");
-                // No upstream failed, there is none to try: 503, not 502.
-                Error::explain(
-                    ErrorType::HTTPStatus(503),
-                    format!("pool '{pool_name}' has no available backends"),
-                )
-            })?;
+        let addr = self.pools.select_except(&pool_name, &key, ctx.retried_from).ok_or_else(|| {
+            crate::metrics::record_lb_error(&pool_name, &ctx.vhost, "no_backend");
+            // No upstream failed, there is none to try: 503, not 502.
+            Error::explain(ErrorType::HTTPStatus(503), format!("pool '{pool_name}' has no available backends"))
+        })?;
 
         ctx.backend = Some(addr);
         ctx.backend_started_at = Some(Instant::now());
@@ -621,15 +582,13 @@ impl ProxyHttp for KProxy {
         Ok(None)
     }
 
-    fn request_cache_filter(
-        &self,
-        session: &mut Session,
-        ctx: &mut Self::CTX,
-    ) -> pingora::Result<()> {
+    fn request_cache_filter(&self, session: &mut Session, ctx: &mut Self::CTX) -> pingora::Result<()> {
         // A cache hit never reaches upstream_peer: bind the route here, so a
         // hit is logged and counted under its vhost and pool.
         self.bind_route(session, ctx);
-        let Some(ref cache) = self.cache else { return Ok(()); };
+        let Some(ref cache) = self.cache else {
+            return Ok(());
+        };
 
         if !request_cacheable(session.req_header()) {
             return Ok(());
@@ -650,18 +609,10 @@ impl ProxyHttp for KProxy {
         Ok(())
     }
 
-    fn cache_key_callback(
-        &self,
-        session: &Session,
-        _ctx: &mut Self::CTX,
-    ) -> pingora::Result<CacheKey> {
+    fn cache_key_callback(&self, session: &Session, _ctx: &mut Self::CTX) -> pingora::Result<CacheKey> {
         let req = session.req_header();
         let host = requested_host_or(req, "_");
-        let path = req
-            .uri
-            .path_and_query()
-            .map(|pq| pq.as_str())
-            .unwrap_or("/");
+        let path = req.uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
         // The scheme is part of the identity: a backend that answers by
         // X-Forwarded-Proto (a redirect to https, say) must not have its http
         // answer served to https clients. 0.9 hashes `primary` alone, so the
@@ -772,7 +723,12 @@ impl ProxyHttp for KProxy {
     }
 
     /// Pingora's mapping, except that a backend that timed out is 504.
-    async fn fail_to_proxy(&self, session: &mut Session, e: &Error, _ctx: &mut Self::CTX) -> pingora::proxy::FailToProxy {
+    async fn fail_to_proxy(
+        &self,
+        session: &mut Session,
+        e: &Error,
+        _ctx: &mut Self::CTX,
+    ) -> pingora::proxy::FailToProxy {
         use pingora::{ErrorSource, ErrorType::*};
         let code = match (e.etype(), e.esource()) {
             (HTTPStatus(code), _) => *code,
@@ -789,12 +745,7 @@ impl ProxyHttp for KProxy {
         pingora::proxy::FailToProxy { error_code: code, can_reuse_downstream: false }
     }
 
-    async fn logging(
-        &self,
-        session: &mut Session,
-        e: Option<&Error>,
-        ctx: &mut Self::CTX,
-    ) {
+    async fn logging(&self, session: &mut Session, e: Option<&Error>, ctx: &mut Self::CTX) {
         let backend = ctx.backend.take();
         if let Some(addr) = backend {
             self.pools.release(&ctx.pool, addr);
@@ -810,11 +761,7 @@ impl ProxyHttp for KProxy {
             }
         }
 
-        let status = session
-            .as_downstream()
-            .response_written()
-            .map(|r| r.status.as_u16())
-            .unwrap_or(0);
+        let status = session.as_downstream().response_written().map(|r| r.status.as_u16()).unwrap_or(0);
 
         let elapsed = ctx.started_at.elapsed().as_secs_f64();
 
@@ -842,9 +789,7 @@ impl ProxyHttp for KProxy {
             reason.map(Into::into)
         };
 
-        let backend_duration_ms = ctx
-            .backend_started_at
-            .map(|t| t.elapsed().as_secs_f64() * 1000.0);
+        let backend_duration_ms = ctx.backend_started_at.map(|t| t.elapsed().as_secs_f64() * 1000.0);
 
         let entry = AccessLogEntry {
             r#type: "http",
@@ -873,11 +818,7 @@ impl ProxyHttp for KProxy {
 // Helpers
 
 fn is_trusted_proxy(ip: &IpAddr, cidrs: &[String]) -> bool {
-    cidrs.iter().any(|cidr| {
-        cidr.parse::<IpNet>()
-            .map(|net| net.contains(ip))
-            .unwrap_or(false)
-    })
+    cidrs.iter().any(|cidr| cidr.parse::<IpNet>().map(|net| net.contains(ip)).unwrap_or(false))
 }
 
 // Server startup
@@ -943,19 +884,15 @@ fn add_ejection_sweeper(server: &mut Server, pools: &Arc<PoolRegistry>) {
 // on every handshake, so SNI selection and hot-swap work without rebuilding the
 // listener. The rustls backend negotiates TLS 1.2/1.3 only, so the floor that
 // used to be set explicitly is inherent.
-fn build_tls_settings(
-    cert_store: &Arc<CertStore>,
-    address: &str,
-) -> pingora::listeners::tls::TlsSettings {
+fn build_tls_settings(cert_store: &Arc<CertStore>, address: &str) -> pingora::listeners::tls::TlsSettings {
     // `with_callbacks` is the only constructor that does not demand certificate
     // files; the callback itself has nothing to do, since the resolver below
     // chooses the certificate during the handshake.
     let mut settings =
-        pingora::listeners::tls::TlsSettings::with_callbacks(Box::new(NoTlsCallback))
-            .unwrap_or_else(|e| {
-                error!(address, error = %e, "failed to create TLS settings");
-                std::process::exit(1);
-            });
+        pingora::listeners::tls::TlsSettings::with_callbacks(Box::new(NoTlsCallback)).unwrap_or_else(|e| {
+            error!(address, error = %e, "failed to create TLS settings");
+            std::process::exit(1);
+        });
     settings.set_cert_resolver(cert_store.rustls_resolver());
     // Safe now that vhost resolution falls back to `:authority`; the OpenSSL
     // backend advertised no ALPN at all, so HTTPS was HTTP/1.1 only.
@@ -1143,7 +1080,15 @@ pub fn run(cfg: &Config, index: usize, stripe: usize, successor: bool, inherited
     };
 
     add_l4_services(&mut server, cfg, &pools, &access_logger, &cert_store, &routing);
-    add_udp_services(&mut server, cfg, &pools, &access_logger, &routing, inherited.as_mut().map(|w| &mut w.udp), (index, successor));
+    add_udp_services(
+        &mut server,
+        cfg,
+        &pools,
+        &access_logger,
+        &routing,
+        inherited.as_mut().map(|w| &mut w.udp),
+        (index, successor),
+    );
 
     let upstream = Arc::new(ArcSwap::from_pointee(upstream_settings(cfg)));
     let applier = WorkerApplier {
@@ -1151,7 +1096,8 @@ pub fn run(cfg: &Config, index: usize, stripe: usize, successor: bool, inherited
         pools: Arc::clone(&pools),
         cert_store: Arc::clone(&cert_store),
         upstream: Arc::clone(&upstream),
-        ready: crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket).join(format!("ready-{}", std::process::id())),
+        ready: crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket)
+            .join(format!("ready-{}", std::process::id())),
         last: std::sync::Mutex::new(None),
     };
     let downstream = Downstream {
@@ -1172,11 +1118,7 @@ pub fn run(cfg: &Config, index: usize, stripe: usize, successor: bool, inherited
     add_proxy_protocol_tls_services(&mut server, cfg, proxy.clone(), &cert_store);
     let mut svc = http_proxy_service(&server.configuration, proxy);
 
-    let plain: Vec<_> = cfg
-        .listeners
-        .iter()
-        .filter(|l| l.protocol == Protocol::Http && !l.proxy_protocol)
-        .collect();
+    let plain: Vec<_> = cfg.listeners.iter().filter(|l| l.protocol == Protocol::Http && !l.proxy_protocol).collect();
     let tls: Vec<_> = cfg.listeners.iter().filter(|l| l.tls() && !l.proxy_protocol).collect();
 
     if cfg.listeners.is_empty() {
@@ -1232,16 +1174,11 @@ impl pingora::apps::ServerApp for ProxyProtocolApp {
 /// Read the PROXY header and, when it names a client, make that address the
 /// stream's peer. Shared by the plain and TLS listeners so a change to the
 /// digest handling cannot reach one and miss the other.
-async fn apply_proxy_header<S: pingora::protocols::IO + ?Sized>(
-    stream: &mut S,
-    listener: &str,
-) -> Result<(), ()> {
+async fn apply_proxy_header<S: pingora::protocols::IO + ?Sized>(stream: &mut S, listener: &str) -> Result<(), ()> {
     match crate::proxy_protocol::read_from_stream(stream).await {
         Ok(Some((src, _))) => {
             let digest = pingora::protocols::SocketDigest::from_raw_fd(stream.id());
-            let _ = digest
-                .peer_addr
-                .set(Some(pingora::protocols::l4::socket::SocketAddr::Inet(src)));
+            let _ = digest.peer_addr.set(Some(pingora::protocols::l4::socket::SocketAddr::Inet(src)));
             stream.set_socket_digest(digest);
             Ok(())
         }
@@ -1264,30 +1201,21 @@ struct ProxyProtocolPreTls {
 
 #[async_trait]
 impl pingora::listeners::PreTlsProcess for ProxyProtocolPreTls {
-    async fn process(
-        &self,
-        stream: &mut pingora::protocols::l4::stream::Stream,
-    ) -> pingora::Result<()> {
-        apply_proxy_header(stream, &self.listener).await.map_err(|_| {
-            Error::explain(ErrorType::ConnectProxyFailure, "invalid PROXY protocol header")
-        })
+    async fn process(&self, stream: &mut pingora::protocols::l4::stream::Stream) -> pingora::Result<()> {
+        apply_proxy_header(stream, &self.listener)
+            .await
+            .map_err(|_| Error::explain(ErrorType::ConnectProxyFailure, "invalid PROXY protocol header"))
     }
 }
 
 /// One service per TLS listener with `proxy_protocol: true`. They get their own
 /// service because the callback applies to every endpoint of the collection it
 /// is set on, and a listener without `proxy_protocol` must not demand a header.
-fn add_proxy_protocol_tls_services(
-    server: &mut Server,
-    cfg: &Config,
-    proxy: KProxy,
-    cert_store: &Arc<CertStore>,
-) {
+fn add_proxy_protocol_tls_services(server: &mut Server, cfg: &Config, proxy: KProxy, cert_store: &Arc<CertStore>) {
     for (l, address) in here(cfg.listeners.iter().filter(|l| l.tls() && l.proxy_protocol)) {
         info!(listener = l.name, address, "adding TLS listener (PROXY protocol)");
         let mut svc = http_proxy_service(&server.configuration, proxy.clone());
-        svc.endpoints()
-            .set_pre_tls_callback(Arc::new(ProxyProtocolPreTls { listener: l.name.clone() }));
+        svc.endpoints().set_pre_tls_callback(Arc::new(ProxyProtocolPreTls { listener: l.name.clone() }));
         let settings = build_tls_settings(cert_store, &address);
         svc.add_tls_with_settings(&address, socket_options(), settings);
         server.add_service(svc);
@@ -1296,7 +1224,9 @@ fn add_proxy_protocol_tls_services(
 
 /// Every endpoint of `listeners` this node has, with its listener: what
 /// the master bound (process::bind_listeners).
-fn here<'a>(listeners: impl IntoIterator<Item = &'a crate::config::Listener>) -> Vec<(&'a crate::config::Listener, String)> {
+fn here<'a>(
+    listeners: impl IntoIterator<Item = &'a crate::config::Listener>,
+) -> Vec<(&'a crate::config::Listener, String)> {
     listeners.into_iter().flat_map(|l| l.split_here().0.into_iter().map(move |e| (l, e.to_string()))).collect()
 }
 
@@ -1349,19 +1279,22 @@ fn add_l4_services(
     for l in cfg.listeners.iter() {
         let Some(pool) = l.tcp_pool().map(str::to_owned) else { continue };
         let built = (|| -> anyhow::Result<_> {
-            let server_tls = match l.tls_mode {
-                TlsMode::Passthrough => None,
-                _ => Some(cert_store.rustls_server_config_with_default(
-                    &[],
-                    l.tls_host.as_deref().expect("validated: tls_host set"),
-                )?),
-            };
+            let server_tls =
+                match l.tls_mode {
+                    TlsMode::Passthrough => None,
+                    _ => Some(cert_store.rustls_server_config_with_default(
+                        &[],
+                        l.tls_host.as_deref().expect("validated: tls_host set"),
+                    )?),
+                };
             let client_tls = match l.tls_mode {
                 TlsMode::Reencrypt if l.tls_verify => {
                     let ca = l
                         .tls_ca
                         .as_ref()
-                        .map(|p| cfg.read_file(p).map_err(|e| anyhow::anyhow!("listener \"{}\": tls_ca: {e:#}", l.name)))
+                        .map(|p| {
+                            cfg.read_file(p).map_err(|e| anyhow::anyhow!("listener \"{}\": tls_ca: {e:#}", l.name))
+                        })
                         .transpose()?;
                     Some(crate::tls::verifying_client_config(ca.as_deref())?)
                 }

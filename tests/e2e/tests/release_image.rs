@@ -58,7 +58,8 @@ vhost "*" {
 #[test]
 #[ignore = "needs Docker"]
 fn the_scratch_image_runs_as_root_and_drops_to_its_users() -> Result<()> {
-    let stack = Stack::up("release-image", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("release-image", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     let (_, body) = wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/").ok().filter(|(status, _)| *status == 200))

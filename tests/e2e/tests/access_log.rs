@@ -95,16 +95,25 @@ fn self_answered_requests_and_rotated_files() -> Result<()> {
     // Answered by Keel: logged under the vhost, with method and URI, no error.
     assert_eq!(http_get(addr, "secure.test", "/login?next=1")?.0, 301);
     assert_eq!(http_get(addr, "unknown.test", "/x")?.0, 404);
-    let redirect = wait_until("the redirect logged", Duration::from_secs(5), || Ok(entries(&stack, "access_secure.test.log")?.pop()))?;
-    assert_eq!((redirect["status"].as_u64(), redirect["method"].as_str(), redirect["uri"].as_str()), (Some(301), Some("GET"), Some("/login?next=1")));
+    let redirect = wait_until("the redirect logged", Duration::from_secs(5), || {
+        Ok(entries(&stack, "access_secure.test.log")?.pop())
+    })?;
+    assert_eq!(
+        (redirect["status"].as_u64(), redirect["method"].as_str(), redirect["uri"].as_str()),
+        (Some(301), Some("GET"), Some("/login?next=1"))
+    );
     assert!(redirect["error"].is_null() && redirect["backend_addr"].is_null(), "{redirect}");
     let default = entries(&stack, "access_*.log")?.pop().expect("the default action logged");
-    assert_eq!((default["status"].as_u64(), default["uri"].as_str(), default["vhost"].as_str()), (Some(404), Some("/x"), Some("*")));
+    assert_eq!(
+        (default["status"].as_u64(), default["uri"].as_str(), default["vhost"].as_str()),
+        (Some(404), Some("/x"), Some("*"))
+    );
     assert!(default["error"].is_null(), "{default}");
     assert!(entries(&stack, "error_*.log")?.is_empty() && entries(&stack, "error_unknown.log")?.is_empty());
 
     // logrotate's default: rename, and the next writes go to a new file.
-    let out = stack.exec("keel", &["mv", "/var/log/keel/access_web.test.log", "/var/log/keel/access_web.test.log.1"])?;
+    let out =
+        stack.exec("keel", &["mv", "/var/log/keel/access_web.test.log", "/var/log/keel/access_web.test.log.1"])?;
     assert!(out.status.success());
     std::thread::sleep(Duration::from_millis(1100));
     for _ in 0..3 {

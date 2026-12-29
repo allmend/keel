@@ -35,8 +35,8 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use instant_acme::{
-    Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, NewAccount,
-    NewOrder, OrderStatus, RetryPolicy,
+    Account, AccountCredentials, AuthorizationStatus, ChallengeType, Identifier, NewAccount, NewOrder, OrderStatus,
+    RetryPolicy,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
@@ -185,12 +185,20 @@ impl pingora::services::background::BackgroundService for AcmeService {
                     }
                 }
                 Some(plan) => match prepare_storage(&plan.acme.storage) {
-                    Err(e) => error!(error = %format!("{e:#}"), "acme: cannot prepare storage directory; nothing issued"),
+                    Err(e) => {
+                        error!(error = %format!("{e:#}"), "acme: cannot prepare storage directory; nothing issued")
+                    }
                     Ok(()) => {
                         let now: Vec<(String, String)> =
                             plan.managed.iter().map(|m| (m.host.clone(), m.issuer.clone())).collect();
-                        for m in plan.managed.iter().filter(|m| !managed.contains(&(m.host.clone(), m.issuer.clone()))) {
-                            info!(host = m.host, issuer = m.issuer, vhost = m.vhost_managed, "acme: managing certificate");
+                        for m in plan.managed.iter().filter(|m| !managed.contains(&(m.host.clone(), m.issuer.clone())))
+                        {
+                            info!(
+                                host = m.host,
+                                issuer = m.issuer,
+                                vhost = m.vhost_managed,
+                                "acme: managing certificate"
+                            );
                         }
                         managed = now;
                         if issuers.as_ref().is_none_or(|p| p.acme != plan.acme) {
@@ -275,7 +283,9 @@ impl AcmeService {
             if raft_remaining > disk_remaining {
                 match write_cert_pair(&plan.acme.storage, &m.host, cert_pem, key_pem) {
                     Ok(()) => info!(host = m.host, "acme: adopted replicated certificate from cluster"),
-                    Err(e) => error!(host = m.host, error = %format!("{e:#}"), "acme: failed to write replicated certificate"),
+                    Err(e) => {
+                        error!(host = m.host, error = %format!("{e:#}"), "acme: failed to write replicated certificate")
+                    }
                 }
             }
         }
@@ -300,10 +310,7 @@ impl AcmeService {
                 Some(r) if r > 0 => r,
                 _ => continue, // never replicate an expired/broken cert
             };
-            let raft_remaining = replicated
-                .get(&m.host)
-                .and_then(|(c, _)| pem_remaining_secs(c))
-                .unwrap_or(0);
+            let raft_remaining = replicated.get(&m.host).and_then(|(c, _)| pem_remaining_secs(c)).unwrap_or(0);
             if disk_remaining > raft_remaining {
                 match crate::cluster::push_cert(&raft, m.host.clone(), cert_pem, key_pem).await {
                     Ok(()) => info!(host = m.host, "acme: certificate replicated to cluster"),
@@ -386,8 +393,7 @@ struct IssuerPool {
 impl IssuerPool {
     fn new(acme: &AcmeConfig, challenges: &Path) -> Self {
         // Validated at config load; fall back to 30% defensively.
-        let global_renew =
-            RenewBefore::parse(&acme.renew_before).unwrap_or(RenewBefore::Percent(30));
+        let global_renew = RenewBefore::parse(&acme.renew_before).unwrap_or(RenewBefore::Percent(30));
         Self {
             acme: acme.clone(),
             challenges: challenges.to_path_buf(),
@@ -404,20 +410,11 @@ impl IssuerPool {
     }
 
     fn renew_before(&self, issuer: &AcmeIssuer) -> RenewBefore {
-        issuer
-            .renew_before
-            .as_deref()
-            .and_then(|s| RenewBefore::parse(s).ok())
-            .unwrap_or(self.global_renew)
+        issuer.renew_before.as_deref().and_then(|s| RenewBefore::parse(s).ok()).unwrap_or(self.global_renew)
     }
 
     /// Issue or renew `host` via `issuer_name` if due, honoring the backoff.
-    async fn maybe_issue(
-        &mut self,
-        host: &str,
-        issuer_name: &str,
-        cluster: &crate::cluster::ClusterHandle,
-    ) {
+    async fn maybe_issue(&mut self, host: &str, issuer_name: &str, cluster: &crate::cluster::ClusterHandle) {
         let issuer = self.issuer(issuer_name);
         if !needs_issuance(&self.storage, host, self.renew_before(&issuer)) {
             return;
@@ -461,10 +458,8 @@ impl IssuerPool {
         let account = self.account(issuer_name, issuer, cluster).await?;
 
         let identifier = Identifier::Dns(host.to_owned());
-        let mut order = account
-            .new_order(&NewOrder::new(std::slice::from_ref(&identifier)))
-            .await
-            .context("new order")?;
+        let mut order =
+            account.new_order(&NewOrder::new(std::slice::from_ref(&identifier))).await.context("new order")?;
 
         // Publish HTTP-01 responses for all pending authorizations, then tell
         // the CA to validate. Each token is committed to the Raft log and the
@@ -483,9 +478,8 @@ impl IssuerPool {
                     AuthorizationStatus::Pending => {}
                     status => anyhow::bail!("authorization in unexpected state {status:?}"),
                 }
-                let mut challenge = authz
-                    .challenge(ChallengeType::Http01)
-                    .context("CA offered no http-01 challenge")?;
+                let mut challenge =
+                    authz.challenge(ChallengeType::Http01).context("CA offered no http-01 challenge")?;
                 let token = challenge.token.clone();
                 if !valid_token(&token) {
                     anyhow::bail!("CA sent a token with unexpected characters");
@@ -509,10 +503,7 @@ impl IssuerPool {
             }
 
             let key_pem = order.finalize().await.context("finalize order")?;
-            let cert_pem = order
-                .poll_certificate(&RetryPolicy::default())
-                .await
-                .context("download certificate")?;
+            let cert_pem = order.poll_certificate(&RetryPolicy::default()).await.context("download certificate")?;
             write_cert_pair(&self.storage, host, &cert_pem, &key_pem)
         }
         .await;
@@ -543,11 +534,8 @@ impl IssuerPool {
         key_auth: &str,
     ) -> Result<()> {
         let raft = cluster.raft().await.context("cluster raft not initialized")?;
-        let index =
-            crate::cluster::push_challenge(&raft, token.to_owned(), key_auth.to_owned()).await?;
-        match crate::cluster::wait_replicated_to_all(&raft, index, CHALLENGE_REPLICATION_TIMEOUT)
-            .await
-        {
+        let index = crate::cluster::push_challenge(&raft, token.to_owned(), key_auth.to_owned()).await?;
+        match crate::cluster::wait_replicated_to_all(&raft, index, CHALLENGE_REPLICATION_TIMEOUT).await {
             Ok(()) => {
                 // Every node has the entry in its log; applying it (the file
                 // write) follows within a heartbeat.
@@ -611,7 +599,8 @@ impl IssuerPool {
         }
 
         if !self.accounts.contains_key(issuer_name) {
-            let local = std::fs::read_to_string(&path).ok().filter(|json| stored_for(json, &issuer.directory).is_some());
+            let local =
+                std::fs::read_to_string(&path).ok().filter(|json| stored_for(json, &issuer.directory).is_some());
             let (account, json) = match local {
                 Some(json) => {
                     let stored = stored_for(&json, &issuer.directory).expect("checked above");
@@ -634,7 +623,8 @@ impl IssuerPool {
                         )
                         .await
                         .context("create ACME account")?;
-                    let json = serde_json::to_string(&StoredAccount { directory: issuer.directory.clone(), credentials })?;
+                    let json =
+                        serde_json::to_string(&StoredAccount { directory: issuer.directory.clone(), credentials })?;
                     write_private(&path, json.as_bytes()).context("persist ACME account")?;
                     info!(issuer = issuer_name, directory = issuer.directory, "acme: account registered");
                     (account, json)
@@ -647,7 +637,9 @@ impl IssuerPool {
             let json = self.accounts[issuer_name].1.clone();
             match crate::cluster::push_acme_account(&raft, issuer_name.to_owned(), json).await {
                 Ok(()) => info!(issuer = issuer_name, "acme: account committed to the cluster"),
-                Err(e) => warn!(issuer = issuer_name, error = %format!("{e:#}"), "acme: account not committed; retried at the next issuance"),
+                Err(e) => {
+                    warn!(issuer = issuer_name, error = %format!("{e:#}"), "acme: account not committed; retried at the next issuance")
+                }
             }
         }
         Ok(&self.accounts[issuer_name].0)
@@ -664,7 +656,8 @@ fn stored_for(json: &str, directory: &str) -> Option<StoredAccount> {
 fn private_dir(dir: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).with_context(|| format!("chmod {}", dir.display()))
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        .with_context(|| format!("chmod {}", dir.display()))
 }
 
 fn write_if_changed(path: &Path, text: &str) -> Result<()> {
@@ -688,8 +681,7 @@ fn sync_account_files(storage: &str, accounts: &crate::cluster::types::AcmeAccou
 
 fn builder(issuer: &AcmeIssuer) -> Result<instant_acme::AccountBuilder> {
     Ok(match &issuer.root_ca {
-        Some(pem) => Account::builder_with_root(pem)
-            .with_context(|| format!("load root_ca '{pem}'"))?,
+        Some(pem) => Account::builder_with_root(pem).with_context(|| format!("load root_ca '{pem}'"))?,
         None => Account::builder().context("build ACME http client")?,
     })
 }
@@ -796,10 +788,7 @@ mod tests {
         map.insert("../../etc/passwd".into(), "attack".into());
         super::sync_challenge_dir(&dir, &map);
 
-        assert_eq!(
-            std::fs::read_to_string(dir.join("newtoken-123_abc")).unwrap(),
-            "newtoken-123_abc.keyauth"
-        );
+        assert_eq!(std::fs::read_to_string(dir.join("newtoken-123_abc")).unwrap(), "newtoken-123_abc.keyauth");
         assert!(!dir.join("staletoken").exists(), "stale token must be removed");
         assert!(dir.join("not-a-token!").exists(), "non-token files must be untouched");
         // The traversal "token" must have been skipped, not written anywhere:
@@ -813,7 +802,10 @@ mod tests {
     fn renew_before_parsing() {
         assert_eq!(RenewBefore::parse("30%").unwrap(), RenewBefore::Percent(30));
         assert_eq!(RenewBefore::parse(" 15% ").unwrap(), RenewBefore::Percent(15));
-        assert_eq!(RenewBefore::parse("20d").unwrap(), RenewBefore::Before(std::time::Duration::from_secs(20 * 86_400)));
+        assert_eq!(
+            RenewBefore::parse("20d").unwrap(),
+            RenewBefore::Before(std::time::Duration::from_secs(20 * 86_400))
+        );
         assert!(RenewBefore::parse("0%").is_err());
         assert!(RenewBefore::parse("95%").is_err());
         assert!(RenewBefore::parse("0d").is_err());

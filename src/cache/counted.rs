@@ -15,7 +15,11 @@ pub struct Counted<S: 'static> {
 
 #[async_trait]
 impl<S: Storage + Sync + Send + 'static> Storage for Counted<S> {
-    async fn lookup(&'static self, key: &CacheKey, trace: &SpanHandle) -> pingora::Result<Option<(CacheMeta, HitHandler)>> {
+    async fn lookup(
+        &'static self,
+        key: &CacheKey,
+        trace: &SpanHandle,
+    ) -> pingora::Result<Option<(CacheMeta, HitHandler)>> {
         let hit = self.inner.lookup(key, trace).await?;
         if hit.is_some() {
             crate::metrics::record_cache_hit(self.tier);
@@ -34,11 +38,21 @@ impl<S: Storage + Sync + Send + 'static> Storage for Counted<S> {
         self.inner.lookup_streaming_write(key, streaming_write_tag, trace).await
     }
 
-    async fn get_miss_handler(&'static self, key: &CacheKey, meta: &CacheMeta, trace: &SpanHandle) -> pingora::Result<MissHandler> {
+    async fn get_miss_handler(
+        &'static self,
+        key: &CacheKey,
+        meta: &CacheMeta,
+        trace: &SpanHandle,
+    ) -> pingora::Result<MissHandler> {
         self.inner.get_miss_handler(key, meta, trace).await
     }
 
-    async fn purge(&'static self, target: PurgeTarget<'_>, purge_type: PurgeType, trace: &SpanHandle) -> pingora::Result<PurgeOutcome> {
+    async fn purge(
+        &'static self,
+        target: PurgeTarget<'_>,
+        purge_type: PurgeType,
+        trace: &SpanHandle,
+    ) -> pingora::Result<PurgeOutcome> {
         self.inner.purge(target, purge_type, trace).await
     }
 

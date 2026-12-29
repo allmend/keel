@@ -37,7 +37,9 @@ pub fn hash(files: &FileSet) -> String {
 pub fn read(state_dir: &Path) -> Result<Option<Applied>> {
     let path = state_dir.join(APPLIED_FILE);
     match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).map(Some).with_context(|| format!("{} is not readable", path.display())),
+        Ok(text) => {
+            serde_json::from_str(&text).map(Some).with_context(|| format!("{} is not readable", path.display()))
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
     }
@@ -153,7 +155,8 @@ mod tests {
         assert_eq!(keel_control::read_file_set(&dir).unwrap(), next);
 
         let mode = |p: &str| std::fs::metadata(dir.join(p)).unwrap().permissions().mode() & 0o777;
-        write_config_dir(&dir, &set(&[("keel.hcl", "v2"), ("certs/b.key", "-----BEGIN PRIVATE KEY-----\nx\n")])).unwrap();
+        write_config_dir(&dir, &set(&[("keel.hcl", "v2"), ("certs/b.key", "-----BEGIN PRIVATE KEY-----\nx\n")]))
+            .unwrap();
         assert_eq!(mode("certs/b.key"), 0o600, "a private key is private");
         assert_eq!(mode("keel.hcl"), 0o644);
         assert_eq!(mode("certs"), 0o700, "directories Keel creates hold keys");

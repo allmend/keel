@@ -156,7 +156,10 @@ fn allow_and_deny_on_vhosts_routes_and_listeners() -> Result<()> {
 
     // Behind a trusted proxy the client is the last untrusted hop.
     assert_eq!(get(&stack, "proxied.test", "/", "X-Forwarded-For: 198.51.100.7\\r\\n")?, "HTTP/1.1 200 OK");
-    assert_eq!(get(&stack, "proxied.test", "/", "X-Forwarded-For: 198.51.100.7, 192.0.2.1\\r\\n")?, "HTTP/1.1 403 Forbidden");
+    assert_eq!(
+        get(&stack, "proxied.test", "/", "X-Forwarded-For: 198.51.100.7, 192.0.2.1\\r\\n")?,
+        "HTTP/1.1 403 Forbidden"
+    );
     assert_eq!(get(&stack, "proxied.test", "/", "")?, "HTTP/1.1 403 Forbidden");
 
     // TCP: through, or closed before a backend is chosen.
@@ -176,7 +179,11 @@ fn allow_and_deny_on_vhosts_routes_and_listeners() -> Result<()> {
     let of = |kind: &str| denied.iter().filter(|l| l.contains(&format!(r#""type":"{kind}""#))).count();
     assert_eq!((of("http"), of("tcp"), of("udp")), (3, 1, 1), "{logs}");
     let (_, metrics) = http_get(stack.addr("keel", 10790)?, "metrics", "/metrics")?;
-    for series in [r#"keel_lb_errors_total{pool="web",vhost="closed.test",reason="denied"} 1"#, r#"keel_tcp_errors_total{pool="web",reason="denied"} 1"#, r#"keel_udp_errors_total{pool="dead",reason="denied"} 1"#] {
+    for series in [
+        r#"keel_lb_errors_total{pool="web",vhost="closed.test",reason="denied"} 1"#,
+        r#"keel_tcp_errors_total{pool="web",reason="denied"} 1"#,
+        r#"keel_udp_errors_total{pool="dead",reason="denied"} 1"#,
+    ] {
         assert!(metrics.contains(series), "{series} in:\n{metrics}");
     }
     assert!(!denied.iter().any(|l| l.contains(r#""listener":"udp-in""#)), "{logs}");

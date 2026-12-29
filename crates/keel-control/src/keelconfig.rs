@@ -36,8 +36,8 @@ impl Keelconfig {
     /// Load from an explicit path, or resolve via [`resolve_path`].
     pub fn load(explicit: Option<&str>) -> Result<Self> {
         let path = resolve_path(explicit)?;
-        let raw = std::fs::read_to_string(&path)
-            .with_context(|| format!("cannot read keelconfig at {}", path.display()))?;
+        let raw =
+            std::fs::read_to_string(&path).with_context(|| format!("cannot read keelconfig at {}", path.display()))?;
         Self::from_hcl(&raw).with_context(|| format!("invalid keelconfig at {}", path.display()))
     }
 }

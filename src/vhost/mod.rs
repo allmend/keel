@@ -93,7 +93,8 @@ impl RoutingTable {
 
             if let Some(fwd) = &vhost.forwarded_headers {
                 forwarded.insert(host.clone(), fwd.clone());
-                let nets: Vec<_> = fwd.trusted_proxies.iter().filter_map(|n| crate::access::parse_net(n).ok()).collect();
+                let nets: Vec<_> =
+                    fwd.trusted_proxies.iter().filter_map(|n| crate::access::parse_net(n).ok()).collect();
                 if !nets.is_empty() {
                     trusted.insert(host.clone(), nets);
                 }
@@ -115,13 +116,20 @@ impl RoutingTable {
             }
         }
 
-        let listener_access = cfg
-            .listeners
-            .iter()
-            .filter_map(|l| Some((l.name.clone(), list(&l.allow, &l.deny)?)))
-            .collect();
+        let listener_access =
+            cfg.listeners.iter().filter_map(|l| Some((l.name.clone(), list(&l.allow, &l.deny)?))).collect();
         let acme_challenge_dir = cfg.acme_effective().map(|_| crate::acme::challenge_dir(&cfg.keel));
-        RoutingTable { vhosts, forwarded, cache, redirect_http, default_actions, acme_challenge_dir, access, trusted, listener_access }
+        RoutingTable {
+            vhosts,
+            forwarded,
+            cache,
+            redirect_http,
+            default_actions,
+            acme_challenge_dir,
+            access,
+            trusted,
+            listener_access,
+        }
     }
 
     /// The access list for a request: its route's, else its vhost's.
@@ -185,7 +193,8 @@ impl RoutingTable {
         let host = host.as_ref();
 
         let wildcard = wildcard_of(host);
-        let route_cache = self.route_cache(host, path)
+        let route_cache = self
+            .route_cache(host, path)
             .or_else(|| wildcard.as_deref().and_then(|w| self.route_cache(w, path)))
             .or_else(|| self.route_cache("*", path));
 
@@ -199,7 +208,11 @@ impl RoutingTable {
             .get(host)
             .or_else(|| wildcard.as_deref().and_then(|w| self.cache.get(w)))
             .or_else(|| self.cache.get("*"))?;
-        if vhost_cache.enabled { Some(vhost_cache) } else { None }
+        if vhost_cache.enabled {
+            Some(vhost_cache)
+        } else {
+            None
+        }
     }
 
     /// Maps an incoming Host header to the canonical configured vhost label that
@@ -243,10 +256,7 @@ impl RoutingTable {
     /// Returns the route-level cache config for the matching route, if any.
     fn route_cache<'a>(&'a self, host: &str, path: &str) -> Option<&'a VhostCacheConfig> {
         let routes = self.vhosts.get(host)?;
-        routes
-            .iter()
-            .find(|r| path.starts_with(r.path_prefix.as_str()))
-            .and_then(|r| r.cache.as_ref())
+        routes.iter().find(|r| path.starts_with(r.path_prefix.as_str())).and_then(|r| r.cache.as_ref())
     }
 }
 
@@ -279,8 +289,8 @@ pub fn wildcard_of(host: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::config::{
-        AccessLogConfig, Backend, Config, KeelConfig, LbAlgorithm, MetricsConfig, Pool,
-        Route as CfgRoute, Vhost, VhostCacheConfig,
+        AccessLogConfig, Backend, Config, KeelConfig, LbAlgorithm, MetricsConfig, Pool, Route as CfgRoute, Vhost,
+        VhostCacheConfig,
     };
     use std::collections::HashMap;
 
@@ -308,17 +318,20 @@ mod tests {
     }
 
     fn pool(name: &str) -> (String, Pool) {
-        (name.into(), Pool {
-            algorithm: LbAlgorithm::RoundRobin,
-            health_check: None,
-            passive: Default::default(),
-            connect_timeout: std::time::Duration::from_secs(3),
-            read_timeout: std::time::Duration::from_secs(60),
-            write_timeout: std::time::Duration::from_secs(60),
-            idle_timeout: std::time::Duration::from_secs(60),
-            retry: true,
-            backends: vec![Backend { address: "127.0.0.1:8080".into(), weight: 1 }],
-        })
+        (
+            name.into(),
+            Pool {
+                algorithm: LbAlgorithm::RoundRobin,
+                health_check: None,
+                passive: Default::default(),
+                connect_timeout: std::time::Duration::from_secs(3),
+                read_timeout: std::time::Duration::from_secs(60),
+                write_timeout: std::time::Duration::from_secs(60),
+                idle_timeout: std::time::Duration::from_secs(60),
+                retry: true,
+                backends: vec![Backend { address: "127.0.0.1:8080".into(), weight: 1 }],
+            },
+        )
     }
 
     fn vhost(host: &str, pool: &str) -> Vhost {
@@ -361,10 +374,7 @@ mod tests {
             status: None,
             body: None,
         });
-        let cfg = make_config(
-            vec![vhost("api.example.com", "api"), wildcard],
-            [pool("api")].into(),
-        );
+        let cfg = make_config(vec![vhost("api.example.com", "api"), wildcard], [pool("api")].into());
         let t = RoutingTable::build(&cfg);
         // Unknown host → wildcard default action fires.
         assert!(t.default_action("unknown.example.com").is_some());
@@ -385,7 +395,8 @@ mod tests {
         )
         .unwrap();
         let t = RoutingTable::build(&cfg);
-        let permits = |host: &str, path: &str, ip: &str| t.access(host, path).is_none_or(|l| l.permits(ip.parse().unwrap()));
+        let permits =
+            |host: &str, path: &str, ip: &str| t.access(host, path).is_none_or(|l| l.permits(ip.parse().unwrap()));
         assert!(permits("a.test", "/", "10.1.1.1") && !permits("a.test", "/", "192.0.2.2"));
         assert!(permits("a.test", "/open/x", "192.0.2.2") && !permits("a.test", "/open/x", "192.0.2.1"));
         assert!(!permits("other.test", "/", "10.1.1.1") && permits("other.test", "/", "192.0.2.2"));
@@ -407,8 +418,22 @@ mod tests {
                 host: "example.com".into(),
                 pool: None,
                 routes: vec![
-                    CfgRoute { path: "/".into(), pool: "default".into(), cache: None, allow: vec![], deny: vec![], max_body_size: None },
-                    CfgRoute { path: "/api/".into(), pool: "api".into(), cache: None, allow: vec![], deny: vec![], max_body_size: None },
+                    CfgRoute {
+                        path: "/".into(),
+                        pool: "default".into(),
+                        cache: None,
+                        allow: vec![],
+                        deny: vec![],
+                        max_body_size: None,
+                    },
+                    CfgRoute {
+                        path: "/api/".into(),
+                        pool: "api".into(),
+                        cache: None,
+                        allow: vec![],
+                        deny: vec![],
+                        max_body_size: None,
+                    },
                 ],
                 tls: None,
                 forwarded_headers: None,
@@ -460,7 +485,14 @@ mod tests {
                         deny: vec![],
                         max_body_size: None,
                     },
-                    CfgRoute { path: "/".into(), pool: "web".into(), cache: None, allow: vec![], deny: vec![], max_body_size: None },
+                    CfgRoute {
+                        path: "/".into(),
+                        pool: "web".into(),
+                        cache: None,
+                        allow: vec![],
+                        deny: vec![],
+                        max_body_size: None,
+                    },
                 ],
                 tls: None,
                 forwarded_headers: None,
@@ -506,11 +538,22 @@ mod tests {
                         deny: vec![],
                         max_body_size: None,
                     },
-                    CfgRoute { path: "/".into(), pool: "web".into(), cache: None, allow: vec![], deny: vec![], max_body_size: None },
+                    CfgRoute {
+                        path: "/".into(),
+                        pool: "web".into(),
+                        cache: None,
+                        allow: vec![],
+                        deny: vec![],
+                        max_body_size: None,
+                    },
                 ],
                 tls: None,
                 forwarded_headers: None,
-                cache: Some(VhostCacheConfig { enabled: true, ttl: Some(std::time::Duration::from_secs(60)), ..Default::default() }),
+                cache: Some(VhostCacheConfig {
+                    enabled: true,
+                    ttl: Some(std::time::Duration::from_secs(60)),
+                    ..Default::default()
+                }),
                 redirect_http: None,
                 default_action: None,
                 allow: vec![],

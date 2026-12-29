@@ -45,8 +45,8 @@ struct CertPair {
 
 impl CertPair {
     fn from_pem(cert_pem: &[u8], key_pem: &[u8], label: &str) -> anyhow::Result<Self> {
-        let key = certified_key(cert_pem, key_pem)
-            .map_err(|e| anyhow::anyhow!("certificate '{label}' unusable: {e}"))?;
+        let key =
+            certified_key(cert_pem, key_pem).map_err(|e| anyhow::anyhow!("certificate '{label}' unusable: {e}"))?;
         Ok(CertPair { rustls: Arc::new(key) })
     }
 }
@@ -117,10 +117,8 @@ impl CertStore {
         alpn: &[&str],
         default_host: &str,
     ) -> anyhow::Result<Arc<rustls::ServerConfig>> {
-        let resolver = Arc::new(DefaultingResolver {
-            inner: self.rustls_resolver(),
-            default_host: default_host.to_owned(),
-        });
+        let resolver =
+            Arc::new(DefaultingResolver { inner: self.rustls_resolver(), default_host: default_host.to_owned() });
         self.build_server_config(alpn, resolver)
     }
 
@@ -174,7 +172,10 @@ pub fn check_files(cfg: &crate::config::Config) -> anyhow::Result<()> {
         let tls = v.tls.as_ref().filter(|t| !t.acme.enabled())?;
         Some((format!("vhost '{}': tls", v.host), tls.cert.as_deref()?, tls.key.as_deref()?))
     });
-    let blocks = cfg.certificates.iter().filter_map(|c| Some((format!("certificate '{}'", c.host), c.cert.as_deref()?, c.key.as_deref()?)));
+    let blocks = cfg
+        .certificates
+        .iter()
+        .filter_map(|c| Some((format!("certificate '{}'", c.host), c.cert.as_deref()?, c.key.as_deref()?)));
     for (owner, cert, key) in vhosts.chain(blocks) {
         let cert_bytes = cfg.read_file(cert).with_context(|| format!("{owner}.cert"))?;
         let key_bytes = cfg.read_file(key).with_context(|| format!("{owner}.key"))?;
@@ -246,13 +247,7 @@ fn load_cert_map(cfg: &crate::config::Config, issued: &Issued) -> anyhow::Result
 pub fn peer_common_name(conn: &rustls::ServerConnection) -> Option<String> {
     let der = conn.peer_certificates()?.first()?;
     let cert = openssl::x509::X509::from_der(der.as_ref()).ok()?;
-    let cn = cert
-        .subject_name()
-        .entries_by_nid(openssl::nid::Nid::COMMONNAME)
-        .next()?
-        .data()
-        .to_string()
-        .ok()?;
+    let cn = cert.subject_name().entries_by_nid(openssl::nid::Nid::COMMONNAME).next()?.data().to_string().ok()?;
     Some(cn)
 }
 
@@ -332,9 +327,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerify {
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        crypto_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+        crypto_provider().signature_verification_algorithms.supported_schemes()
     }
 }
 
@@ -343,9 +336,7 @@ impl rustls::client::danger::ServerCertVerifier for NoVerify {
 /// disagree about which certificate a name gets; the same order routing uses.
 fn lookup<'a>(map: &'a CertMap, sni: Option<&str>) -> Option<&'a CertPair> {
     let sni = sni.unwrap_or("*");
-    map.get(sni)
-        .or_else(|| crate::vhost::wildcard_of(sni).and_then(|w| map.get(&w)))
-        .or_else(|| map.get("*"))
+    map.get(sni).or_else(|| crate::vhost::wildcard_of(sni).and_then(|w| map.get(&w))).or_else(|| map.get("*"))
 }
 
 // SNI cert resolver (rustls)
@@ -421,10 +412,8 @@ mod tests {
     }
 
     fn config(keel_hcl: &str, extra: &[(&str, &[u8])]) -> crate::config::Config {
-        let mut set: keel_control::FileSet = extra
-            .iter()
-            .map(|(p, b)| (p.to_string(), String::from_utf8(b.to_vec()).unwrap()))
-            .collect();
+        let mut set: keel_control::FileSet =
+            extra.iter().map(|(p, b)| (p.to_string(), String::from_utf8(b.to_vec()).unwrap())).collect();
         set.insert("keel.hcl".into(), keel_hcl.into());
         crate::config::assemble("", &set).unwrap()
     }
@@ -447,7 +436,10 @@ mod tests {
         assert_eq!(leaf(), Some(byo_leaf), "the BYO certificate serves until issuance");
 
         let (c2, k2) = pem_pair("a.test");
-        let issued = Issued::from([("a.test".to_owned(), (String::from_utf8(c2.clone()).unwrap(), String::from_utf8(k2).unwrap()))]);
+        let issued = Issued::from([(
+            "a.test".to_owned(),
+            (String::from_utf8(c2.clone()).unwrap(), String::from_utf8(k2).unwrap()),
+        )]);
         store.reload(&config(&acme, &[]), &issued).unwrap();
         let from_pem = CertificateDer::pem_slice_iter(&c2[..]).next().unwrap().unwrap();
         assert_eq!(leaf(), Some(from_pem.to_vec()), "the issued certificate replaces it");

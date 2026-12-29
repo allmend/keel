@@ -44,7 +44,12 @@ pub fn status<S: Read + Write>(stream: &mut S, json: bool) -> Result<()> {
     println!("keel — uptime {}", format_duration(uptime));
 
     for l in data["listeners"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
-        let list = |key: &str| l[key].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        let list = |key: &str| {
+            l[key]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", "))
+                .unwrap_or_default()
+        };
         let (bound, skipped) = (list("bound"), list("skipped"));
         let name = format!("{} ({})", l["name"].as_str().unwrap_or("?"), l["protocol"].as_str().unwrap_or("?"));
         match (bound.is_empty(), skipped.is_empty()) {
@@ -62,12 +67,7 @@ pub fn status<S: Read + Write>(stream: &mut S, json: bool) -> Result<()> {
         for pool in pools {
             let name = pool["name"].as_str().unwrap_or("?");
             let backends = pool["backends"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
-            println!(
-                "\n  {} ({} backend{})",
-                name,
-                backends.len(),
-                if backends.len() == 1 { "" } else { "s" }
-            );
+            println!("\n  {} ({} backend{})", name, backends.len(), if backends.len() == 1 { "" } else { "s" });
             print_backends(backends);
         }
     }
@@ -83,12 +83,7 @@ pub fn backend_list<S: Read + Write>(stream: &mut S, pool: &str, json: bool) -> 
 
     let name = data["pool"].as_str().unwrap_or(pool);
     let backends = data["backends"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
-    println!(
-        "Pool: {} ({} backend{})",
-        name,
-        backends.len(),
-        if backends.len() == 1 { "" } else { "s" }
-    );
+    println!("Pool: {} ({} backend{})", name, backends.len(), if backends.len() == 1 { "" } else { "s" });
     print_backends(backends);
     Ok(())
 }
@@ -127,10 +122,8 @@ pub fn backend_drain<S: Read + Write>(stream: &mut S, address: &str, wait: bool,
         }
         if first {
             // Initial response: lists the pools affected
-            let pools: Vec<&str> = data["pools"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
-                .unwrap_or_default();
+            let pools: Vec<&str> =
+                data["pools"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_default();
             println!("Draining {} from pools: {}", address, pools.join(", "));
             // A drain that only reached some workers leaves the others still
             // opening connections to the backend; say so rather than let it

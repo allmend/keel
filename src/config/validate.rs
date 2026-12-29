@@ -78,8 +78,9 @@ pub fn run(opts: &Options) -> Result<i32> {
         }
     }
 
-    let loaded = super::read_node_file(&opts.node)
-        .and_then(|node_file| Ok((node_file, super::read_config_dir(&dir).with_context(|| format!("{}", dir.display()))?)));
+    let loaded = super::read_node_file(&opts.node).and_then(|node_file| {
+        Ok((node_file, super::read_config_dir(&dir).with_context(|| format!("{}", dir.display()))?))
+    });
     let (node_file, files) = match loaded {
         Ok(loaded) => loaded,
         Err(e) => return fail(e),
@@ -98,7 +99,10 @@ pub fn run(opts: &Options) -> Result<i32> {
             loaded.push((dir.join(path).display().to_string(), text));
         }
         if opts.json {
-            report.insert("files".into(), loaded.iter().map(|(path, text)| serde_json::json!({ "path": path, "text": text })).collect());
+            report.insert(
+                "files".into(),
+                loaded.iter().map(|(path, text)| serde_json::json!({ "path": path, "text": text })).collect(),
+            );
         } else {
             for (path, text) in &loaded {
                 print_file(&out, path, text);
@@ -110,7 +114,8 @@ pub fn run(opts: &Options) -> Result<i32> {
         match applied(&opts.socket) {
             Ok((applied_node, applied_files)) => {
                 let out = if opts.json { Paint { on: false } } else { out };
-                let mut text = diff(&out, &format!("applied/{}", node_name(&opts.node)), &opts.node, &applied_node, &node_file);
+                let mut text =
+                    diff(&out, &format!("applied/{}", node_name(&opts.node)), &opts.node, &applied_node, &node_file);
                 let paths: BTreeSet<&String> = applied_files.keys().chain(files.keys()).collect();
                 for path in paths {
                     let old = applied_files.get(path).map_or("", String::as_str);
@@ -126,7 +131,9 @@ pub fn run(opts: &Options) -> Result<i32> {
                     Ok(old) => {
                         let changes = changes(&old, &cfg, applied_node != node_file);
                         if opts.json {
-                            let changes = changes.iter().map(|(workers, what)| serde_json::json!({ "new_workers": workers, "change": what }));
+                            let changes = changes
+                                .iter()
+                                .map(|(workers, what)| serde_json::json!({ "new_workers": workers, "change": what }));
                             report.insert("changes".into(), changes.collect());
                         }
                         for (workers, what) in changes.iter().filter(|_| !opts.json) {
@@ -207,14 +214,18 @@ pub fn changes(old: &Config, new: &Config, node_file_changed: bool) -> Vec<(bool
             ("algorithm", json(&o.algorithm), json(&n.algorithm)),
             ("health_check", json(&o.health_check), json(&n.health_check)),
             ("passive", json(&o.passive), json(&n.passive)),
-            ("timeouts", json(&(o.connect_timeout, o.read_timeout, o.write_timeout, o.idle_timeout, o.retry)),
-             json(&(n.connect_timeout, n.read_timeout, n.write_timeout, n.idle_timeout, n.retry))),
+            (
+                "timeouts",
+                json(&(o.connect_timeout, o.read_timeout, o.write_timeout, o.idle_timeout, o.retry)),
+                json(&(n.connect_timeout, n.read_timeout, n.write_timeout, n.idle_timeout, n.retry)),
+            ),
         ] {
             if a != b {
                 note(false, format!("pool \"{name}\": {field}"));
             }
         }
-        let backends = |p: &super::Pool| p.backends.iter().map(|b| (b.address.clone(), b.weight)).collect::<BTreeMap<_, _>>();
+        let backends =
+            |p: &super::Pool| p.backends.iter().map(|b| (b.address.clone(), b.weight)).collect::<BTreeMap<_, _>>();
         for (address, (o, n)) in pair(&backends(o), &backends(n)) {
             match (o, n) {
                 (None, Some(_)) => note(false, format!("pool \"{name}\": backend \"{address}\" added")),
@@ -227,7 +238,9 @@ pub fn changes(old: &Config, new: &Config, node_file_changed: bool) -> Vec<(bool
     if json(&old.vhosts) != json(&new.vhosts) {
         note(false, "vhosts".into());
     }
-    if json(&old.certificates) != json(&new.certificates) || old.files != new.files && certificate_files_changed(old, new) {
+    if json(&old.certificates) != json(&new.certificates)
+        || old.files != new.files && certificate_files_changed(old, new)
+    {
         note(false, "certificates".into());
     }
     if json(&old.acme) != json(&new.acme) {
@@ -255,7 +268,10 @@ fn verb(before: bool, after: bool) -> &'static str {
 }
 
 /// Both maps' entries by key: (old, new).
-fn pair<'a, K: Ord + Clone, V>(old: &'a BTreeMap<K, V>, new: &'a BTreeMap<K, V>) -> BTreeMap<K, (Option<&'a V>, Option<&'a V>)> {
+fn pair<'a, K: Ord + Clone, V>(
+    old: &'a BTreeMap<K, V>,
+    new: &'a BTreeMap<K, V>,
+) -> BTreeMap<K, (Option<&'a V>, Option<&'a V>)> {
     let mut out: BTreeMap<K, (Option<&V>, Option<&V>)> = BTreeMap::new();
     for (k, v) in old {
         out.entry(k.clone()).or_default().0 = Some(v);

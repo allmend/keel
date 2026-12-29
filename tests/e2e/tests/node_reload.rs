@@ -50,7 +50,11 @@ pool "web" {
 
 fn sample(stack: &Stack, port: u16, name: &str) -> Result<f64> {
     let (_, body) = http_get(stack.addr("keel", port)?, "metrics", "/metrics")?;
-    Ok(body.lines().find(|l| l.starts_with(&format!("{name} "))).and_then(|l| l.rsplit(' ').next()?.parse().ok()).unwrap_or(-1.0))
+    Ok(body
+        .lines()
+        .find(|l| l.starts_with(&format!("{name} ")))
+        .and_then(|l| l.rsplit(' ').next()?.parse().ok())
+        .unwrap_or(-1.0))
 }
 
 fn ask(sock: &mut TcpStream) -> Result<String> {
@@ -77,8 +81,14 @@ fn ask(sock: &mut TcpStream) -> Result<String> {
 #[test]
 #[ignore = "needs Docker"]
 fn node_hcl_applies_on_reload() -> Result<()> {
-    let stack = Stack::up("node-reload", COMPOSE, &[("node/node.hcl", node(2, 10790, "nobody")), ("config/keel.hcl", CONFIG.to_owned())])?;
-    wait_until("metrics", Duration::from_secs(60), || Ok((sample(&stack, 10790, "keel_workers").ok() == Some(2.0)).then_some(())))?;
+    let stack = Stack::up(
+        "node-reload",
+        COMPOSE,
+        &[("node/node.hcl", node(2, 10790, "nobody")), ("config/keel.hcl", CONFIG.to_owned())],
+    )?;
+    wait_until("metrics", Duration::from_secs(60), || {
+        Ok((sample(&stack, 10790, "keel_workers").ok() == Some(2.0)).then_some(()))
+    })?;
     let mut held = TcpStream::connect(stack.addr("keel", 6000)?)?;
     held.set_read_timeout(Some(Duration::from_secs(10)))?;
     assert_eq!(ask(&mut held)?, "HTTP/1.1 200 OK");
@@ -87,7 +97,9 @@ fn node_hcl_applies_on_reload() -> Result<()> {
     stack.write_node_file("node/node.hcl", &node(3, 10791, "nobody"))?;
     let out = stack.exec("keel", &["keel", "config", "reload"])?;
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    wait_until("three workers", Duration::from_secs(30), || Ok((sample(&stack, 10791, "keel_workers").ok() == Some(3.0)).then_some(())))?;
+    wait_until("three workers", Duration::from_secs(30), || {
+        Ok((sample(&stack, 10791, "keel_workers").ok() == Some(3.0)).then_some(()))
+    })?;
     assert_eq!(sample(&stack, 10791, "keel_workers_configured")?, 3.0);
     assert!(http_get(stack.addr("keel", 10790)?, "metrics", "/metrics").is_err(), "the old metrics port is closed");
     assert_eq!(ask(&mut held)?, "HTTP/1.1 200 OK", "the held connection survived");

@@ -52,7 +52,8 @@ pub fn read_file_set(dir: &Path) -> anyhow::Result<FileSet> {
             }
             let rel = path.strip_prefix(root).expect("below root");
             let key = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
-            let text = std::fs::read_to_string(&path).with_context(|| format!("cannot read {} as text", path.display()))?;
+            let text =
+                std::fs::read_to_string(&path).with_context(|| format!("cannot read {} as text", path.display()))?;
             files.insert(key, text);
         }
         Ok(())
@@ -76,18 +77,33 @@ pub fn push_file_set(path: &Path) -> anyhow::Result<FileSet> {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum ControlRequest {
     Status,
-    BackendList { pool: String },
-    BackendDrain { address: String, #[serde(default)] wait: bool },
+    BackendList {
+        pool: String,
+    },
+    BackendDrain {
+        address: String,
+        #[serde(default)]
+        wait: bool,
+    },
     /// Return a drained backend to service: `ip:port`, or an IP for every port.
-    BackendActivate { address: String },
+    BackendActivate {
+        address: String,
+    },
     ConfigReload,
     ClusterStatus,
     ClusterDemote,
-    ClusterStepdown { #[serde(default)] force: bool },
+    ClusterStepdown {
+        #[serde(default)]
+        force: bool,
+    },
     /// Remove another member for good: its node ID is refused from then on.
-    ClusterRemove { node_id: u64 },
+    ClusterRemove {
+        node_id: u64,
+    },
     /// A new config version: the whole file set, which replaces the current one.
-    ConfigPush { files: FileSet },
+    ConfigPush {
+        files: FileSet,
+    },
     /// Replace the control CA, revoking every operator credential.
     CredentialsRevokeAll,
     /// The node file and config files the node serves, for

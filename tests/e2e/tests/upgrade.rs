@@ -105,7 +105,8 @@ fn processes(stack: &Stack) -> Result<(u32, Vec<u32>)> {
 #[test]
 #[ignore = "needs Docker"]
 fn keel_upgrade_runs_the_new_binary_in_place() -> Result<()> {
-    let stack = Stack::up("upgrade", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("upgrade", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "e2e.test", "/").ok().filter(|(status, _)| *status == 200))
@@ -154,7 +155,9 @@ fn keel_upgrade_runs_the_new_binary_in_place() -> Result<()> {
     assert!(sample(&stack, "keel_build_info{")? == 1.0);
 
     drop(held);
-    wait_until("old workers gone", Duration::from_secs(15), || Ok((sample(&stack, "keel_workers_draining ")? == 0.0).then_some(())))?;
+    wait_until("old workers gone", Duration::from_secs(15), || {
+        Ok((sample(&stack, "keel_workers_draining ")? == 0.0).then_some(()))
+    })?;
     assert_eq!(processes(&stack)?.1, new, "only the new workers are left");
     Ok(())
 }

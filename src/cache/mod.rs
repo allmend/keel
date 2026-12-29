@@ -6,8 +6,8 @@ use anyhow::{bail, Result};
 use pingora::cache::{eviction::lru::Manager, MemCache, Storage};
 
 use crate::config::CacheConfig;
-use disk::DiskStore;
 use counted::Counted;
+use disk::DiskStore;
 use tiered::TieredStore;
 
 /// Returned by [init] — holds `'static` pointers required by Pingora.
@@ -75,15 +75,9 @@ fn counted<S: Storage + Sync + Send + 'static>(inner: &'static S, tier: &'static
 /// Units are case-insensitive. IEC binary prefixes (1 K = 1024).
 pub fn parse_size(s: &str) -> Result<usize> {
     let s = s.trim();
-    let (digits, suffix) = s
-        .find(|c: char| c.is_alphabetic())
-        .map(|i| s.split_at(i))
-        .unwrap_or((s, ""));
+    let (digits, suffix) = s.find(|c: char| c.is_alphabetic()).map(|i| s.split_at(i)).unwrap_or((s, ""));
 
-    let n: usize = digits
-        .trim()
-        .parse()
-        .map_err(|_| anyhow::anyhow!("invalid size '{s}'"))?;
+    let n: usize = digits.trim().parse().map_err(|_| anyhow::anyhow!("invalid size '{s}'"))?;
 
     let multiplier = match suffix.trim().to_uppercase().as_str() {
         "" | "B" => 1,

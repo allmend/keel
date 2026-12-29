@@ -134,7 +134,8 @@ fn sample(stack: &Stack, series: &str) -> Result<f64> {
 #[test]
 #[ignore = "needs Docker"]
 fn timeouts_retries_and_limits() -> Result<()> {
-    let stack = Stack::up("timeouts", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
+    let stack =
+        Stack::up("timeouts", COMPOSE, &[("node.hcl", NODE.to_owned()), ("config/keel.hcl", CONFIG.to_owned())])?;
     let addr = stack.addr("keel", 80)?;
     wait_until("HTTP 200 through keel", Duration::from_secs(60), || {
         Ok(http_get(addr, "web.test", "/").ok().filter(|(status, _)| *status == 200))
@@ -182,8 +183,15 @@ fn timeouts_retries_and_limits() -> Result<()> {
     assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(6), "{took:?}");
 
     let logs = stack.logs("keel")?;
-    for (vhost, error) in [("dead.test", "upstream_connect"), ("slow.test", "upstream_timeout"), ("web.test", "header_too_large"), ("web.test", "body_too_large")] {
-        let found = logs.lines().any(|l| l.contains(&format!(r#""vhost":"{vhost}""#)) && l.contains(&format!(r#""error":"{error}""#)));
+    for (vhost, error) in [
+        ("dead.test", "upstream_connect"),
+        ("slow.test", "upstream_timeout"),
+        ("web.test", "header_too_large"),
+        ("web.test", "body_too_large"),
+    ] {
+        let found = logs
+            .lines()
+            .any(|l| l.contains(&format!(r#""vhost":"{vhost}""#)) && l.contains(&format!(r#""error":"{error}""#)));
         assert!(found, "{vhost} {error} in:\n{logs}");
     }
     assert!(logs.lines().any(|l| l.contains(r#""type":"tcp""#) && l.contains(r#""error":"idle_timeout""#)), "{logs}");

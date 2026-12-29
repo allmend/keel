@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use pingora::cache::trace::SpanHandle;
 use pingora::cache::{
     eviction::{lru::Manager, CacheEntryKey, CacheEntryKeyRef, EvictionManager},
     key::{CacheHashKey, CompactCacheKey},
-    storage::{HandleHit, HandleMiss, HitHandler, MissHandler, MissFinishType, PurgeOutcome, PurgeTarget, PurgeType},
-    CacheMeta, CacheKey, Storage,
+    storage::{HandleHit, HandleMiss, HitHandler, MissFinishType, MissHandler, PurgeOutcome, PurgeTarget, PurgeType},
+    CacheKey, CacheMeta, Storage,
 };
-use pingora::cache::trace::SpanHandle;
 use pingora::{Error, ErrorType::InternalError};
 use tokio::fs;
 use tracing::warn;
@@ -96,14 +96,13 @@ impl HandleHit for DiskHit {
         Ok(())
     }
 
-    fn can_seek(&self) -> bool { true }
+    fn can_seek(&self) -> bool {
+        true
+    }
 
     fn seek(&mut self, start: usize, end: Option<usize>) -> pingora::Result<()> {
         if start >= self.body.len() {
-            return Error::e_explain(
-                InternalError,
-                format!("seek {start} >= body len {}", self.body.len()),
-            );
+            return Error::e_explain(InternalError, format!("seek {start} >= body len {}", self.body.len()));
         }
         self.range_start = start;
         self.range_end = end.map_or(self.body.len(), |e| e.min(self.body.len()));
@@ -111,10 +110,16 @@ impl HandleHit for DiskHit {
         Ok(())
     }
 
-    fn get_eviction_weight(&self) -> usize { self.body.len() }
+    fn get_eviction_weight(&self) -> usize {
+        self.body.len()
+    }
 
-    fn as_any(&self) -> &(dyn Any + Send + Sync) { self }
-    fn as_any_mut(&mut self) -> &mut (dyn Any + Send + Sync) { self }
+    fn as_any(&self) -> &(dyn Any + Send + Sync) {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut (dyn Any + Send + Sync) {
+        self
+    }
 }
 
 // Miss handler
@@ -172,11 +177,8 @@ impl HandleMiss for DiskMiss {
         }
 
         // Drive eviction: remove any keys the LRU decides to evict.
-        let evicted = self.store.eviction.admit(
-            CacheEntryKey::key_only(self.compact_key.clone()),
-            size,
-            self.fresh_until,
-        );
+        let evicted =
+            self.store.eviction.admit(CacheEntryKey::key_only(self.compact_key.clone()), size, self.fresh_until);
         for key in evicted {
             let evict_hash = key.key().combined();
             let _ = fs::remove_file(self.store.object_path(&evict_hash)).await;
@@ -221,12 +223,7 @@ impl Storage for DiskStore {
         };
 
         let body_len = body.len();
-        let hit = DiskHit {
-            body: Arc::new(body),
-            done: false,
-            range_start: 0,
-            range_end: body_len,
-        };
+        let hit = DiskHit { body: Arc::new(body), done: false, range_start: 0, range_end: body_len };
 
         let entry = CacheEntryKey::key_only(key.to_compact());
         self.eviction.access(&entry, body_len, meta.fresh_until());
@@ -278,11 +275,7 @@ impl Storage for DiskStore {
             }
             Err(e) => {
                 warn!(error = %e, "disk cache: purge failed");
-                Err(pingora::Error::because(
-                    pingora::ErrorType::InternalError,
-                    "disk cache purge",
-                    e,
-                ))
+                Err(pingora::Error::because(pingora::ErrorType::InternalError, "disk cache purge", e))
             }
         }
     }
@@ -316,9 +309,13 @@ impl Storage for DiskStore {
         Ok(fs::rename(&tmp, &path).await.is_ok())
     }
 
-    fn support_streaming_partial_write(&self) -> bool { false }
+    fn support_streaming_partial_write(&self) -> bool {
+        false
+    }
 
-    fn as_any(&self) -> &(dyn Any + Send + Sync) { self }
+    fn as_any(&self) -> &(dyn Any + Send + Sync) {
+        self
+    }
 }
 
 #[cfg(test)]
@@ -328,12 +325,8 @@ mod tests {
 
     #[test]
     fn entries_round_trip() {
-        let cases: &[(&[u8], &[u8], &[u8])] = &[
-            (b"internal", b"header", b"body"),
-            (&[], &[], &[]),
-            (b"i", &[], b"body only"),
-            (&[], b"h", &[]),
-        ];
+        let cases: &[(&[u8], &[u8], &[u8])] =
+            &[(b"internal", b"header", b"body"), (&[], &[], &[]), (b"i", &[], b"body only"), (&[], b"h", &[])];
         for (i, h, b) in cases {
             let (di, dh, db) = decode_entry(&encode_entry(i, h, b)).expect("round trip");
             assert_eq!((di.as_slice(), dh.as_slice(), db.as_slice()), (*i, *h, *b));
@@ -374,17 +367,10 @@ mod tests {
 
     #[test]
     fn paths_shard_by_the_first_two_hash_characters() {
-        let eviction: &'static Manager<16> =
-            Box::leak(Box::new(Manager::<16>::with_capacity(1024, 16)));
+        let eviction: &'static Manager<16> = Box::leak(Box::new(Manager::<16>::with_capacity(1024, 16)));
         let store = DiskStore::new("/var/cache/keel", eviction);
         let hash = "abcdef0123456789";
-        assert_eq!(
-            store.object_path(hash),
-            PathBuf::from("/var/cache/keel/ab/abcdef0123456789.keel")
-        );
-        assert_eq!(
-            store.temp_path(hash),
-            PathBuf::from("/var/cache/keel/ab/abcdef0123456789.keel.tmp")
-        );
+        assert_eq!(store.object_path(hash), PathBuf::from("/var/cache/keel/ab/abcdef0123456789.keel"));
+        assert_eq!(store.temp_path(hash), PathBuf::from("/var/cache/keel/ab/abcdef0123456789.keel.tmp"));
     }
 }

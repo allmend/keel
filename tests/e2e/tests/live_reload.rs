@@ -123,7 +123,12 @@ fn served_by(body: &str) -> Option<&str> {
 
 /// Keel's worker PIDs, from inside the container.
 fn workers(stack: &Stack) -> Result<Vec<u32>> {
-    let mut pids: Vec<u32> = stack.procs("keel")?.into_iter().filter(|p| p.uid == 65534 && p.cmd.starts_with("/usr/local/bin/keel")).map(|p| p.pid).collect();
+    let mut pids: Vec<u32> = stack
+        .procs("keel")?
+        .into_iter()
+        .filter(|p| p.uid == 65534 && p.cmd.starts_with("/usr/local/bin/keel"))
+        .map(|p| p.pid)
+        .collect();
     pids.sort();
     Ok(pids)
 }
@@ -175,7 +180,9 @@ fn pools_change_live() -> Result<()> {
     // The added backend takes traffic, three times as much: measured once
     // both workers have the version and b passed its first probe.
     wait_until("b in rotation", Duration::from_secs(10), || {
-        let hits = (0..4).filter(|_| http_get(addr, "web.test", "/").is_ok_and(|(_, body)| served_by(&body) == Some("172.29.99.21"))).count();
+        let hits = (0..4)
+            .filter(|_| http_get(addr, "web.test", "/").is_ok_and(|(_, body)| served_by(&body) == Some("172.29.99.21")))
+            .count();
         Ok((hits >= 2).then_some(()))
     })?;
     std::thread::sleep(Duration::from_millis(500));

@@ -135,7 +135,8 @@ fn lex(src: &str) -> Vec<Token> {
                     '#' => (Kind::Comment, line_comment_len(&chars, i)),
                     '/' if chars.get(i + 1) == Some(&'/') => (Kind::Comment, line_comment_len(&chars, i)),
                     '/' if chars.get(i + 1) == Some(&'*') => {
-                        let end = (i + 2..chars.len().saturating_sub(1)).find(|&k| chars[k] == '*' && chars[k + 1] == '/');
+                        let end =
+                            (i + 2..chars.len().saturating_sub(1)).find(|&k| chars[k] == '*' && chars[k + 1] == '/');
                         (Kind::Comment, end.map_or(chars.len() - i, |e| e + 2 - i))
                     }
                     '"' => {
@@ -193,7 +194,11 @@ fn lex(src: &str) -> Vec<Token> {
                     '+' | '*' | '/' | '%' | '<' | '>' => one(Kind::Operator),
                     c if c.is_ascii_digit() || c == '.' => {
                         let mut k = i;
-                        while k < chars.len() && (chars[k].is_ascii_alphanumeric() || chars[k] == '.' || ((chars[k] == '+' || chars[k] == '-') && matches!(chars[k - 1], 'e' | 'E'))) {
+                        while k < chars.len()
+                            && (chars[k].is_ascii_alphanumeric()
+                                || chars[k] == '.'
+                                || ((chars[k] == '+' || chars[k] == '-') && matches!(chars[k - 1], 'e' | 'E')))
+                        {
                             k += 1;
                         }
                         (Kind::Number, k - i)
@@ -403,7 +408,11 @@ fn space_after(subject: &Token, before: Option<&Token>, after: &Token) -> bool {
             )
         }
         _ if s == Bang => false,
-        _ if matches!(s, QuotedLit | StringLit | OQuote | OHeredoc) || matches!(a, QuotedLit | StringLit | CQuote | CHeredoc) => false,
+        _ if matches!(s, QuotedLit | StringLit | OQuote | OHeredoc)
+            || matches!(a, QuotedLit | StringLit | CQuote | CHeredoc) =>
+        {
+            false
+        }
         _ if s == OBrace || a == CBrace => !(s == OBrace && a == CBrace),
         _ if matches!(s, TemplateInterp | TemplateControl) && a == OBrace => true,
         _ if s == CBrace && a == TemplateSeqEnd => true,
@@ -420,7 +429,10 @@ fn columns(tokens: &[Token], range: &std::ops::Range<usize>) -> usize {
 
 fn align(tokens: &mut [Token], lines: &[Line]) {
     let mut chain: Vec<&Line> = Vec::new();
-    let close = |tokens: &mut [Token], chain: &mut Vec<&Line>, width: &dyn Fn(&[Token], &Line) -> usize, first: &dyn Fn(&Line) -> usize| {
+    let close = |tokens: &mut [Token],
+                 chain: &mut Vec<&Line>,
+                 width: &dyn Fn(&[Token], &Line) -> usize,
+                 first: &dyn Fn(&Line) -> usize| {
         let max = chain.iter().map(|l| width(tokens, l)).max().unwrap_or(0);
         for l in chain.drain(..) {
             let w = width(tokens, l);
@@ -525,6 +537,9 @@ mod tests {
     fn bare_duration_numbers_get_a_unit() {
         let src = "pool \"p\" {\n  passive {\n    eject_for = 30\n    failures  = 3\n  }\n}\nvhost \"*\" {\n  cache {\n    ttl = 60\n  }\n}\n";
         let fixed = add_duration_units(src).unwrap();
-        assert!(fixed.contains("eject_for = \"30s\"") && fixed.contains("failures  = 3") && fixed.contains("ttl = \"60s\""), "{fixed}");
+        assert!(
+            fixed.contains("eject_for = \"30s\"") && fixed.contains("failures  = 3") && fixed.contains("ttl = \"60s\""),
+            "{fixed}"
+        );
     }
 }

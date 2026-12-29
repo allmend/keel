@@ -356,7 +356,11 @@ pub fn nudge_master(nudge: &'static [u8]) {
 }
 
 impl ApplyDriver {
-    async fn run(mut self, mut restarted: mpsc::UnboundedReceiver<(usize, Option<u32>)>, mut shutdown: watch::Receiver<bool>) {
+    async fn run(
+        mut self,
+        mut restarted: mpsc::UnboundedReceiver<(usize, Option<u32>)>,
+        mut shutdown: watch::Receiver<bool>,
+    ) {
         let mut versions = self.cluster.config_rx.clone();
         let mut drained = self.cluster.drained_rx.clone();
         let mut version = crate::cluster::applied::read(&self.state_dir).ok().flatten().map_or(0, |a| a.version);
@@ -422,8 +426,9 @@ impl ApplyDriver {
             self.ask_for_new_workers(next);
         }
         let from_here = self.startup_files.take().is_some_and(|files| files == next.files);
-        let written = if from_here { Ok(()) } else { crate::cluster::applied::write_config_dir(&self.config_dir, &next.files) }
-            .and_then(|()| crate::cluster::applied::save(&self.state_dir, next.version, &next.files));
+        let written =
+            if from_here { Ok(()) } else { crate::cluster::applied::write_config_dir(&self.config_dir, &next.files) }
+                .and_then(|()| crate::cluster::applied::save(&self.state_dir, next.version, &next.files));
         match written {
             Ok(()) => info!(version = next.version, workers = acked, "cluster: config version applied"),
             Err(e) => error!(
@@ -445,7 +450,9 @@ impl ApplyDriver {
         }
         match asked {
             Ok(()) => info!(version = next.version, "control: version needs new workers; asked the master"),
-            Err(e) => error!(version = next.version, error = %format!("{e:#}"), "control: cannot ask the master for new workers"),
+            Err(e) => {
+                error!(version = next.version, error = %format!("{e:#}"), "control: cannot ask the master for new workers")
+            }
         }
     }
 

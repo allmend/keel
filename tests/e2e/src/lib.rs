@@ -93,7 +93,17 @@ pub fn release_image() -> Result<String> {
             let _ = std::fs::remove_dir_all(&context);
             let bin = context.join(format!("dist/linux-{arch}"));
             eprintln!("keel-e2e: building a static keel for the release image");
-            docker(&["build", "-f", "tests/e2e/Dockerfile.musl", "--output", &format!("type=local,dest={}", bin.display()), "."], &root)?;
+            docker(
+                &[
+                    "build",
+                    "-f",
+                    "tests/e2e/Dockerfile.musl",
+                    "--output",
+                    &format!("type=local,dest={}", bin.display()),
+                    ".",
+                ],
+                &root,
+            )?;
             let files = context.join("contrib/container");
             std::fs::create_dir_all(&files).map_err(|e| e.to_string())?;
             for f in ["passwd", "group"] {
@@ -596,7 +606,11 @@ fn accept_any(alpn: &[&[u8]]) -> Result<rustls::ClientConfig> {
 
 /// A TLS connection to `addr` for `sni`, offering `alpn`, handshake done.
 /// The server certificate is not verified.
-pub fn tls_connect(addr: SocketAddr, sni: &str, alpn: &[&[u8]]) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>> {
+pub fn tls_connect(
+    addr: SocketAddr,
+    sni: &str,
+    alpn: &[&[u8]],
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>> {
     let name = rustls::pki_types::ServerName::try_from(sni.to_owned())?;
     let mut conn = rustls::ClientConnection::new(Arc::new(accept_any(alpn)?), name)?;
     let mut sock = TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
@@ -647,7 +661,11 @@ impl Control {
     }
 
     /// Same request without a client certificate; the node must refuse it.
-    pub fn request_without_client_cert(&self, endpoint: SocketAddr, request: &ControlRequest) -> Result<serde_json::Value> {
+    pub fn request_without_client_cert(
+        &self,
+        endpoint: SocketAddr,
+        request: &ControlRequest,
+    ) -> Result<serde_json::Value> {
         let mut stream = self.connect(endpoint, false)?;
         keel_control::client::one_shot(&mut stream, request)
     }

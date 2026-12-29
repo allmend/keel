@@ -391,8 +391,7 @@ async fn cmd_cluster_status(ch: &crate::cluster::ClusterHandle) -> String {
     };
     let m = raft.metrics().borrow().clone();
     let role = if m.current_leader == Some(m.id) { "leader" } else { "follower" };
-    let voters: std::collections::BTreeSet<_> =
-        m.membership_config.membership().voter_ids().collect();
+    let voters: std::collections::BTreeSet<_> = m.membership_config.membership().voter_ids().collect();
     let members: Vec<serde_json::Value> = m
         .membership_config
         .membership()

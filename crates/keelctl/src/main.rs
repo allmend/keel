@@ -133,9 +133,7 @@ fn main() -> Result<()> {
         Command::Upgrade => client::message(&mut stream, &ControlRequest::Upgrade, json),
         Command::Backend { command } => match command {
             BackendCommand::List { pool } => client::backend_list(&mut stream, pool, json),
-            BackendCommand::Drain { address, wait } => {
-                client::backend_drain(&mut stream, address, *wait, json)
-            }
+            BackendCommand::Drain { address, wait } => client::backend_drain(&mut stream, address, *wait, json),
             BackendCommand::Activate { address } => {
                 client::message(&mut stream, &ControlRequest::BackendActivate { address: address.clone() }, json)
             }
@@ -184,7 +182,8 @@ fn connect(kc: &Keelconfig) -> Result<rustls::StreamOwned<rustls::ClientConnecti
     let client_certs: Vec<_> = CertificateDer::pem_slice_iter(kc.client_cert.as_bytes())
         .collect::<Result<_, _>>()
         .context("invalid client_cert in keelconfig")?;
-    let client_key = PrivateKeyDer::from_pem_slice(kc.client_key.as_bytes()).context("invalid client_key in keelconfig")?;
+    let client_key =
+        PrivateKeyDer::from_pem_slice(kc.client_key.as_bytes()).context("invalid client_key in keelconfig")?;
 
     let tls_config = rustls::ClientConfig::builder_with_provider(crypto_provider())
         .with_safe_default_protocol_versions()
@@ -193,10 +192,8 @@ fn connect(kc: &Keelconfig) -> Result<rustls::StreamOwned<rustls::ClientConnecti
         .with_client_auth_cert(client_certs, client_key)
         .context("build TLS client config")?;
 
-    let server_name = rustls::pki_types::ServerName::try_from(SERVER_NAME)
-        .expect("static server name is valid");
-    let conn = rustls::ClientConnection::new(Arc::new(tls_config), server_name)
-        .context("TLS client init")?;
+    let server_name = rustls::pki_types::ServerName::try_from(SERVER_NAME).expect("static server name is valid");
+    let conn = rustls::ClientConnection::new(Arc::new(tls_config), server_name).context("TLS client init")?;
     let sock = TcpStream::connect(&kc.endpoint)
         .with_context(|| format!("cannot connect to {}\nIs keel's control.remote listener reachable?", kc.endpoint))?;
 

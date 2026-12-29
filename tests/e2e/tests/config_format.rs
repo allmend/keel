@@ -116,7 +116,13 @@ fn a_node_configured_in_hcl_serves_traffic_and_validate_checks_files() -> Result
             ("named-node.hcl", node_for("/named")),
             ("named/keel.hcl", ROOT.to_owned()),
             ("named/pools/web.hcl", POOL.replace("172.29.88.21:80", "backend:80")),
-            ("edited/pools/web.hcl", POOL.replace("  backend \"172.29.88.21:80\" {}\n", "  backend \"172.29.88.21:80\" {}\n  backend \"172.29.88.22:80\" {}\n")),
+            (
+                "edited/pools/web.hcl",
+                POOL.replace(
+                    "  backend \"172.29.88.21:80\" {}\n",
+                    "  backend \"172.29.88.21:80\" {}\n  backend \"172.29.88.22:80\" {}\n",
+                ),
+            ),
         ],
     )?;
     let addr = stack.addr("keel", 80)?;
@@ -128,7 +134,11 @@ fn a_node_configured_in_hcl_serves_traffic_and_validate_checks_files() -> Result
         let mut full = vec!["keel", "config", "validate"];
         full.extend_from_slice(args);
         let out = stack.exec("keel", &full)?;
-        Ok((out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned()))
+        Ok((
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
     };
 
     // The running config: valid, and nothing to say.
@@ -150,7 +160,10 @@ fn a_node_configured_in_hcl_serves_traffic_and_validate_checks_files() -> Result
 
     // Every file that is loaded.
     let (_, out, _) = run(&["--full"])?;
-    assert!(out.contains("# file /etc/keel/node.hcl\n") && out.contains("# file /etc/keel/config/pools/web.hcl\n"), "{out}");
+    assert!(
+        out.contains("# file /etc/keel/node.hcl\n") && out.contains("# file /etc/keel/config/pools/web.hcl\n"),
+        "{out}"
+    );
     assert!(out.find("config/keel.hcl").unwrap() < out.find("pools/web.hcl").unwrap(), "load order: {out}");
 
     // Against what the node serves: the new backend applies on reload.

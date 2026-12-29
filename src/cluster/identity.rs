@@ -24,10 +24,7 @@ pub fn load_or_create_node_id(state_dir: &Path) -> Result<NodeId> {
     let path = state_dir.join(NODE_ID_FILE);
     match std::fs::read_to_string(&path) {
         Ok(text) => {
-            return text
-                .trim()
-                .parse()
-                .with_context(|| format!("{} does not hold a node ID", path.display()));
+            return text.trim().parse().with_context(|| format!("{} does not hold a node ID", path.display()));
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
@@ -110,7 +107,12 @@ pub fn write_members(state_dir: &Path, list: &MemberList) -> Result<()> {
     let quote = |s: &str| hcl::Expression::from(s).to_string();
     let mut text = String::from("# Last known cluster members, rewritten by Keel on every membership change.\n");
     for m in &list.members {
-        text.push_str(&format!("\nmember \"{}\" {{\n  addr = {}\n  role = {}\n}}\n", m.node_id, quote(&m.addr), quote(&m.role)));
+        text.push_str(&format!(
+            "\nmember \"{}\" {{\n  addr = {}\n  role = {}\n}}\n",
+            m.node_id,
+            quote(&m.addr),
+            quote(&m.role)
+        ));
     }
     write_file(state_dir, MEMBERS_FILE, &text, 0o644)
 }
@@ -188,7 +190,10 @@ mod tests {
         };
         write_members(&dir, &list).unwrap();
         let text = std::fs::read_to_string(dir.join(MEMBERS_FILE)).unwrap();
-        assert!(text.contains("member \"18446744073709551615\" {\n  addr = \"10.0.0.1:7654\"\n  role = \"voter\"\n}"), "{text}");
+        assert!(
+            text.contains("member \"18446744073709551615\" {\n  addr = \"10.0.0.1:7654\"\n  role = \"voter\"\n}"),
+            "{text}"
+        );
         assert_eq!(read_members(&dir).unwrap(), Some(list));
         std::fs::write(dir.join(MEMBERS_FILE), "member \"x\" {}\n").unwrap();
         assert!(read_members(&dir).is_err());
@@ -240,7 +245,10 @@ mod tests {
         let tls = NodeTls { ca_cert_pem: "ca".into(), node_cert_pem: "cert".into(), node_key_pem: "key".into() };
         save_node_tls(&dir, &tls).unwrap();
         let back = load_node_tls(&dir).unwrap().unwrap();
-        assert_eq!((back.ca_cert_pem, back.node_cert_pem, back.node_key_pem), ("ca".into(), "cert".into(), "key".into()));
+        assert_eq!(
+            (back.ca_cert_pem, back.node_cert_pem, back.node_key_pem),
+            ("ca".into(), "cert".into(), "key".into())
+        );
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(dir.join("node.key")).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "node key is private");

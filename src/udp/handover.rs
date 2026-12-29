@@ -51,7 +51,13 @@ pub fn send(path: &Path, flows: Vec<(Moved, OwnedFd)>) -> std::io::Result<usize>
         let json = serde_json::to_vec(&moved)?;
         record[..json.len()].copy_from_slice(&json);
         let fds = [fd.as_raw_fd()];
-        sendmsg::<()>(stream.as_raw_fd(), &[IoSlice::new(&record)], &[ControlMessage::ScmRights(&fds)], MsgFlags::empty(), None)?;
+        sendmsg::<()>(
+            stream.as_raw_fd(),
+            &[IoSlice::new(&record)],
+            &[ControlMessage::ScmRights(&fds)],
+            MsgFlags::empty(),
+            None,
+        )?;
     }
     sendmsg::<()>(stream.as_raw_fd(), &[IoSlice::new(&[0u8; RECORD])], &[], MsgFlags::empty(), None)?;
     Ok(n)
@@ -133,7 +139,11 @@ mod tests {
         let listener = listen(&path).unwrap();
         let upstream = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let local = upstream.local_addr().unwrap();
-        let moved = Moved { client: "192.0.2.1:5000".parse().unwrap(), reply_to: "192.0.2.1:5000".parse().unwrap(), backend: "10.0.0.1:53".parse().unwrap() };
+        let moved = Moved {
+            client: "192.0.2.1:5000".parse().unwrap(),
+            reply_to: "192.0.2.1:5000".parse().unwrap(),
+            backend: "10.0.0.1:53".parse().unwrap(),
+        };
         let sender = {
             let path = path.clone();
             let fd: OwnedFd = upstream.into();

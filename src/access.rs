@@ -24,7 +24,8 @@ impl AccessList {
 
     pub fn permits(&self, ip: IpAddr) -> bool {
         let ip = ip.to_canonical();
-        !self.deny.iter().any(|n| n.contains(&ip)) && (self.allow.is_empty() || self.allow.iter().any(|n| n.contains(&ip)))
+        !self.deny.iter().any(|n| n.contains(&ip))
+            && (self.allow.is_empty() || self.allow.iter().any(|n| n.contains(&ip)))
     }
 }
 
@@ -89,7 +90,11 @@ mod tests {
     #[test]
     fn the_client_is_the_last_hop_no_trusted_proxy_added() {
         let trusted = vec![parse_net("10.0.0.0/8").unwrap()];
-        assert_eq!(client_ip(ip("192.0.2.1"), Some("198.51.100.7"), &trusted), ip("192.0.2.1"), "untrusted peer: its header is ignored");
+        assert_eq!(
+            client_ip(ip("192.0.2.1"), Some("198.51.100.7"), &trusted),
+            ip("192.0.2.1"),
+            "untrusted peer: its header is ignored"
+        );
         assert_eq!(client_ip(ip("10.0.0.1"), Some("6.6.6.6, 198.51.100.7, 10.0.0.2"), &trusted), ip("198.51.100.7"));
         assert_eq!(client_ip(ip("10.0.0.1"), None, &trusted), ip("10.0.0.1"));
         assert_eq!(client_ip(ip("10.0.0.1"), Some("junk, 10.0.0.3"), &trusted), ip("10.0.0.3"));

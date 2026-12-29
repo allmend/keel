@@ -94,9 +94,7 @@ fn join_key(secret: &str) -> ring::aead::LessSafeKey {
 fn join_seal(key: &ring::aead::LessSafeKey, plaintext: &[u8]) -> anyhow::Result<Vec<u8>> {
     use ring::rand::SecureRandom;
     let mut nonce_bytes = [0u8; ring::aead::NONCE_LEN];
-    ring::rand::SystemRandom::new()
-        .fill(&mut nonce_bytes)
-        .map_err(|_| anyhow::anyhow!("rng failure"))?;
+    ring::rand::SystemRandom::new().fill(&mut nonce_bytes).map_err(|_| anyhow::anyhow!("rng failure"))?;
     let nonce = ring::aead::Nonce::assume_unique_for_key(nonce_bytes);
     let mut in_out = plaintext.to_vec();
     key.seal_in_place_append_tag(nonce, ring::aead::Aad::empty(), &mut in_out)
@@ -261,7 +259,8 @@ impl Ca {
     /// The CA as committed to Raft.
     fn from_pems(cert_pem: &str, key_pem: &str) -> Result<Self> {
         let key = KeyPair::from_pem(key_pem).context("parse cluster CA key")?;
-        let issuer = Issuer::from_ca_cert_pem(cert_pem, key).map_err(|e| anyhow::anyhow!("parse cluster CA cert: {e}"))?;
+        let issuer =
+            Issuer::from_ca_cert_pem(cert_pem, key).map_err(|e| anyhow::anyhow!("parse cluster CA cert: {e}"))?;
         Ok(Self { issuer, cert_pem: cert_pem.to_owned(), key_pem: key_pem.to_owned() })
     }
 
@@ -269,12 +268,9 @@ impl Ca {
         let node_key = KeyPair::generate()?;
         let mut params = CertificateParams::default();
         params.is_ca = IsCa::NoCa;
-        params
-            .distinguished_name
-            .push(rcgen::DnType::CommonName, format!("keel-node-{node_id}"));
-        params.subject_alt_names = vec![rcgen::SanType::DnsName(
-            "keel-cluster".try_into().map_err(|e| anyhow::anyhow!("SAN: {e:?}"))?,
-        )];
+        params.distinguished_name.push(rcgen::DnType::CommonName, format!("keel-node-{node_id}"));
+        params.subject_alt_names =
+            vec![rcgen::SanType::DnsName("keel-cluster".try_into().map_err(|e| anyhow::anyhow!("SAN: {e:?}"))?)];
         let node_cert = params.signed_by(&node_key, &self.issuer)?;
         Ok((node_cert.pem(), node_key.serialize_pem()))
     }
@@ -288,11 +284,7 @@ fn parse_key(pem: &str) -> Option<PrivateKeyDer<'static>> {
     PrivateKeyDer::from_pem_slice(pem.as_bytes()).ok()
 }
 
-fn build_client_tls(
-    node_cert_pem: &str,
-    node_key_pem: &str,
-    ca_cert_pem: &str,
-) -> Result<Arc<rustls::ClientConfig>> {
+fn build_client_tls(node_cert_pem: &str, node_key_pem: &str, ca_cert_pem: &str) -> Result<Arc<rustls::ClientConfig>> {
     crate::tls::install_default_provider();
 
     let mut root_store = rustls::RootCertStore::empty();
@@ -311,11 +303,7 @@ fn build_client_tls(
     Ok(Arc::new(cfg))
 }
 
-fn build_server_tls(
-    node_cert_pem: &str,
-    node_key_pem: &str,
-    ca_cert_pem: &str,
-) -> Result<Arc<rustls::ServerConfig>> {
+fn build_server_tls(node_cert_pem: &str, node_key_pem: &str, ca_cert_pem: &str) -> Result<Arc<rustls::ServerConfig>> {
     crate::tls::install_default_provider();
 
     let mut root_store = rustls::RootCertStore::empty();
@@ -332,10 +320,7 @@ fn build_server_tls(
     let cfg = rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
         .with_safe_default_protocol_versions()?
         .with_client_cert_verifier(verifier)
-        .with_single_cert(
-            parse_certs(node_cert_pem),
-            parse_key(node_key_pem).context("missing node private key")?,
-        )?;
+        .with_single_cert(parse_certs(node_cert_pem), parse_key(node_key_pem).context("missing node private key")?)?;
 
     Ok(Arc::new(cfg))
 }
@@ -398,22 +383,22 @@ async fn do_join(
     // never answers; ask again rather than wait for good.
     let buf = tokio::time::timeout(JOIN_ANSWER_TIMEOUT, send)
         .await
-        .map_err(|_| JoinError::Retryable(anyhow::anyhow!("no answer from {join_addr} within {}s", JOIN_ANSWER_TIMEOUT.as_secs())))?
+        .map_err(|_| {
+            JoinError::Retryable(anyhow::anyhow!(
+                "no answer from {join_addr} within {}s",
+                JOIN_ANSWER_TIMEOUT.as_secs()
+            ))
+        })?
         .map_err(|e| JoinError::Retryable(e.into()))?;
 
     // A frame that fails to decrypt means the secrets differ — retrying with the
     // same secret can never succeed.
-    let plaintext = join_open(&key, &buf).ok_or_else(|| {
-        JoinError::Fatal(anyhow::anyhow!(
-            "join response decryption failed — wrong cluster secret?"
-        ))
-    })?;
+    let plaintext = join_open(&key, &buf)
+        .ok_or_else(|| JoinError::Fatal(anyhow::anyhow!("join response decryption failed — wrong cluster secret?")))?;
 
     match serde_json::from_slice::<JoinEnvelope>(&plaintext).map_err(|e| JoinError::Fatal(e.into()))? {
         JoinEnvelope::Ok(resp) => Ok((resp.ca_cert_pem, resp.node_cert_pem, resp.node_key_pem)),
-        JoinEnvelope::Err { message } => {
-            Err(JoinError::Fatal(anyhow::anyhow!("join rejected: {message}")))
-        }
+        JoinEnvelope::Err { message } => Err(JoinError::Fatal(anyhow::anyhow!("join rejected: {message}"))),
     }
 }
 
@@ -706,7 +691,12 @@ async fn admit_joiner(raft: Arc<ClusterRaft>, node_id: NodeId, addr: String) -> 
     let added = when_membership_free(deadline, || raft.add_learner(node_id, BasicNode { addr: addr.clone() }, false));
     tokio::time::timeout(JOIN_COMMIT_TIMEOUT, added)
         .await
-        .map_err(|_| format!("adding node {node_id} did not commit within {}s; is a majority reachable?", JOIN_COMMIT_TIMEOUT.as_secs()))?
+        .map_err(|_| {
+            format!(
+                "adding node {node_id} did not commit within {}s; is a majority reachable?",
+                JOIN_COMMIT_TIMEOUT.as_secs()
+            )
+        })?
         .map_err(|e| format!("cannot add node {node_id} as learner: {e}"))?;
     info!(node_id, addr, "cluster: node joined");
     tokio::spawn(promote_to_voter(raft, node_id, addr));
@@ -734,9 +724,7 @@ async fn admit_known_id(raft: &ClusterRaft, node_id: NodeId, addr: &str) -> std:
     // back as a voter that forgot its votes and log. From the same address,
     // it is that node restarting; from another, it has moved or is a copy.
     let answers = old != addr
-        && tokio::time::timeout(REGISTERED_ADDR_PROBE, TcpStream::connect(&old))
-            .await
-            .is_ok_and(|r| r.is_ok());
+        && tokio::time::timeout(REGISTERED_ADDR_PROBE, TcpStream::connect(&old)).await.is_ok_and(|r| r.is_ok());
     if answers {
         return Err(format!(
             "node ID {node_id} is a member at {old}, which still answers; {addr} holds a copy of its state directory"
@@ -812,7 +800,8 @@ async fn promote_to_voter(raft: Arc<ClusterRaft>, node_id: NodeId, addr: String)
     let deadline = tokio::time::Instant::now() + PROMOTE_TIMEOUT;
     // Blocking add_learner returns once the leader sees the learner's log caught
     // up — replication retries internally while the joiner finishes starting.
-    let caught_up = when_membership_free(deadline, || raft.add_learner(node_id, BasicNode { addr: addr.clone() }, true));
+    let caught_up =
+        when_membership_free(deadline, || raft.add_learner(node_id, BasicNode { addr: addr.clone() }, true));
     match tokio::time::timeout_at(deadline, caught_up).await {
         Err(_) => {
             warn!(
@@ -872,9 +861,8 @@ fn open_store(opts: &ClusterOpts) -> Result<(Arc<persist::Disk>, persist::Loaded
         }
     };
 
-    let stored_addr = loaded
-        .membership()
-        .and_then(|m| m.nodes().find(|(id, _)| **id == opts.node_id).map(|(_, n)| n.addr.clone()));
+    let stored_addr =
+        loaded.membership().and_then(|m| m.nodes().find(|(id, _)| **id == opts.node_id).map(|(_, n)| n.addr.clone()));
     if let Some(old) = stored_addr.filter(|a| *a != opts.advertise) {
         let alone = loaded.membership().is_some_and(|m| m.nodes().all(|(id, _)| *id == opts.node_id));
         if alone {
@@ -925,12 +913,8 @@ fn decide_start(opts: &ClusterOpts, loaded: &persist::Loaded) -> Result<Start> {
         return Ok(Start::Restore);
     }
     let remembered = identity::read_members(&opts.state_dir)?.unwrap_or_default();
-    let others: Vec<String> = remembered
-        .members
-        .iter()
-        .filter(|m| m.node_id != opts.node_id)
-        .map(|m| m.addr.clone())
-        .collect();
+    let others: Vec<String> =
+        remembered.members.iter().filter(|m| m.node_id != opts.node_id).map(|m| m.addr.clone()).collect();
     if !others.is_empty() {
         warn!(members = others.len(), "cluster: no Raft state but known members; rejoining as a learner");
     }
@@ -938,7 +922,9 @@ fn decide_start(opts: &ClusterOpts, loaded: &persist::Loaded) -> Result<Start> {
         return Ok(Start::Join(join.into_iter().chain(others).collect()));
     }
     if !remembered.members.is_empty() {
-        warn!("cluster: no Raft state for this one-member cluster; starting it again: drain state and history are gone");
+        warn!(
+            "cluster: no Raft state for this one-member cluster; starting it again: drain state and history are gone"
+        );
     }
     Ok(Start::Bootstrap)
 }
@@ -1233,8 +1219,7 @@ pub fn new_cluster(opts: ClusterOpts) -> (ClusterHandle, ClusterService) {
     let config_tx = Arc::new(config_tx);
     let (certs_tx, certs_rx) = watch::channel(crate::cluster::types::CertMap::new());
     let certs_tx = Arc::new(certs_tx);
-    let (challenges_tx, challenges_rx) =
-        watch::channel(crate::cluster::types::ChallengeMap::new());
+    let (challenges_tx, challenges_rx) = watch::channel(crate::cluster::types::ChallengeMap::new());
     let challenges_tx = Arc::new(challenges_tx);
     let (control_ca_tx, control_ca_rx) = watch::channel(None);
     let control_ca_tx = Arc::new(control_ca_tx);
@@ -1340,8 +1325,10 @@ async fn give_leadership(raft: &ClusterRaft, tls: Arc<rustls::ClientConfig>) -> 
     let addrs: BTreeMap<NodeId, String> = membership.nodes().map(|(id, n)| (*id, n.addr.clone())).collect();
     let matched: BTreeMap<NodeId, Option<u64>> =
         m.replication.iter().flatten().map(|(id, log)| (*id, log.as_ref().map(|l| l.index))).collect();
-    let targets: Vec<(NodeId, String)> =
-        hand_over_order(m.id, &voters, &matched).into_iter().filter_map(|id| Some((id, addrs.get(&id)?.clone()))).collect();
+    let targets: Vec<(NodeId, String)> = hand_over_order(m.id, &voters, &matched)
+        .into_iter()
+        .filter_map(|id| Some((id, addrs.get(&id)?.clone())))
+        .collect();
     if targets.is_empty() {
         return Ok(None);
     }
@@ -1467,7 +1454,10 @@ async fn reconcile_config(
     };
     let push = match &applied {
         Some(a) if a.hash != applied::hash(&files) => {
-            info!(last_applied = a.version, "cluster: config files changed while stopped; pushing them as a new version");
+            info!(
+                last_applied = a.version,
+                "cluster: config files changed while stopped; pushing them as a new version"
+            );
             true
         }
         Some(_) => false,
@@ -1497,12 +1487,7 @@ async fn reconcile_config(
 
 /// Replicate an ACME certificate to the cluster via Raft. Returns when
 /// committed — every current node has it; late joiners get it via snapshot.
-pub async fn push_cert(
-    raft: &ClusterRaft,
-    host: String,
-    cert_pem: String,
-    key_pem: String,
-) -> Result<()> {
+pub async fn push_cert(raft: &ClusterRaft, host: String, cert_pem: String, key_pem: String) -> Result<()> {
     raft.client_write(ClientRequest::SetCert { host, cert_pem, key_pem })
         .await
         .map_err(|e| anyhow::anyhow!("cert push failed: {e:?}"))?;
@@ -1512,11 +1497,7 @@ pub async fn push_cert(
 /// Publish an HTTP-01 challenge token to the cluster via Raft. Returns the
 /// log index of the entry once committed; use [`wait_replicated_to_all`] to
 /// confirm every node holds it before telling the CA to validate.
-pub async fn push_challenge(
-    raft: &ClusterRaft,
-    token: String,
-    key_auth: String,
-) -> Result<u64> {
+pub async fn push_challenge(raft: &ClusterRaft, token: String, key_auth: String) -> Result<u64> {
     let resp = raft
         .client_write(ClientRequest::SetChallenge { token, key_auth })
         .await
@@ -1573,7 +1554,8 @@ fn drained_reply(result: Result<()>) -> Vec<u8> {
 }
 
 async fn commit_drained(raft: &ClusterRaft, address: String, drain: bool) -> Result<()> {
-    let request = if drain { ClientRequest::DrainBackend { address } } else { ClientRequest::ActivateBackend { address } };
+    let request =
+        if drain { ClientRequest::DrainBackend { address } } else { ClientRequest::ActivateBackend { address } };
     raft.client_write(request).await.map_err(|e| anyhow::anyhow!("not committed: {e:?}"))?;
     Ok(())
 }
@@ -1609,18 +1591,14 @@ pub async fn wait_replicated_to_all(
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         let m = raft.metrics().borrow().clone();
-        let members: Vec<NodeId> =
-            m.membership_config.membership().nodes().map(|(id, _)| *id).collect();
+        let members: Vec<NodeId> = m.membership_config.membership().nodes().map(|(id, _)| *id).collect();
         let lagging: Vec<NodeId> = members
             .iter()
             .filter(|id| {
                 if **id == m.id {
                     return m.last_applied.is_none_or(|l| l.index < index);
                 }
-                let matched = m
-                    .replication
-                    .as_ref()
-                    .and_then(|r| r.get(*id).cloned().flatten());
+                let matched = m.replication.as_ref().and_then(|r| r.get(*id).cloned().flatten());
                 matched.is_none_or(|l| l.index < index)
             })
             .copied()
@@ -1653,17 +1631,12 @@ const STEPDOWN_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 /// Before committing anything, the remaining voters are probed over TCP: if fewer
 /// than a majority of the post-stepdown cluster are reachable, the cluster would
 /// lose quorum and the stepdown is refused unless `force` is set.
-pub async fn stepdown(
-    raft: &ClusterRaft,
-    client_tls: &Arc<rustls::ClientConfig>,
-    force: bool,
-) -> Result<String> {
+pub async fn stepdown(raft: &ClusterRaft, client_tls: &Arc<rustls::ClientConfig>, force: bool) -> Result<String> {
     let m = raft.metrics().borrow().clone();
     let my_id = m.id;
     let membership = m.membership_config.membership().clone();
     let voters: std::collections::BTreeSet<NodeId> = membership.voter_ids().collect();
-    let addrs: BTreeMap<NodeId, String> =
-        membership.nodes().map(|(id, n)| (*id, n.addr.clone())).collect();
+    let addrs: BTreeMap<NodeId, String> = membership.nodes().map(|(id, n)| (*id, n.addr.clone())).collect();
 
     let Some(leader_id) = m.current_leader else {
         anyhow::bail!(
@@ -1673,11 +1646,8 @@ pub async fn stepdown(
     };
 
     if voters.contains(&my_id) {
-        let remaining: Vec<(NodeId, String)> = voters
-            .iter()
-            .filter(|id| **id != my_id)
-            .filter_map(|id| addrs.get(id).map(|a| (*id, a.clone())))
-            .collect();
+        let remaining: Vec<(NodeId, String)> =
+            voters.iter().filter(|id| **id != my_id).filter_map(|id| addrs.get(id).map(|a| (*id, a.clone()))).collect();
 
         if remaining.is_empty() {
             anyhow::bail!(
@@ -1708,9 +1678,7 @@ pub async fn stepdown(
         let msg = apply_stepdown(raft, my_id).await?;
         Ok(format!("{msg}. Leadership handed over to the remaining voters; it is safe to stop this node"))
     } else {
-        let leader_addr = addrs
-            .get(&leader_id)
-            .with_context(|| format!("address of leader {leader_id} unknown"))?;
+        let leader_addr = addrs.get(&leader_id).with_context(|| format!("address of leader {leader_id} unknown"))?;
         let msg = network::send_stepdown(leader_addr, Arc::clone(client_tls), my_id).await?;
         Ok(format!("{msg}. It is safe to stop this node"))
     }
@@ -1752,8 +1720,7 @@ pub async fn apply_stepdown(raft: &ClusterRaft, node_id: NodeId) -> Result<Strin
     // retain=false removes the node from the membership entirely (not learner).
     let deadline = tokio::time::Instant::now() + STEPDOWN_COMMIT_TIMEOUT;
     let removed = when_membership_free(deadline, || raft.change_membership(change.clone(), false));
-    match tokio::time::timeout_at(deadline, removed).await
-    {
+    match tokio::time::timeout_at(deadline, removed).await {
         Err(_) => anyhow::bail!(
             "membership change did not commit within {}s — the cluster has likely lost quorum",
             STEPDOWN_COMMIT_TIMEOUT.as_secs()
@@ -1785,7 +1752,10 @@ pub async fn apply_remove(raft: &ClusterRaft, node_id: NodeId) -> Result<String>
     // A leader cannot commit anything once it has removed itself.
     let retire = raft.client_write(ClientRequest::RetireNode { node_id });
     match tokio::time::timeout(STEPDOWN_COMMIT_TIMEOUT, retire).await {
-        Err(_) => anyhow::bail!("removal did not commit within {}s; is a majority reachable?", STEPDOWN_COMMIT_TIMEOUT.as_secs()),
+        Err(_) => anyhow::bail!(
+            "removal did not commit within {}s; is a majority reachable?",
+            STEPDOWN_COMMIT_TIMEOUT.as_secs()
+        ),
         Ok(Err(e)) => anyhow::bail!("removal failed: {e}"),
         Ok(Ok(_)) => {}
     }
@@ -1804,10 +1774,7 @@ async fn probe_reachable(peers: &[(NodeId, String)]) -> usize {
     for (_, addr) in peers {
         let addr = addr.clone();
         set.spawn(async move {
-            matches!(
-                tokio::time::timeout(STEPDOWN_PROBE_TIMEOUT, TcpStream::connect(&addr)).await,
-                Ok(Ok(_))
-            )
+            matches!(tokio::time::timeout(STEPDOWN_PROBE_TIMEOUT, TcpStream::connect(&addr)).await, Ok(Ok(_)))
         });
     }
     let mut up = 0;
@@ -1839,7 +1806,10 @@ mod hand_over_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{claimed_sender, decide_start, identity, join_key, join_open, join_seal, node_id_from_cn, persist, Ca, ClusterOpts, Start};
+    use super::{
+        claimed_sender, decide_start, identity, join_key, join_open, join_seal, node_id_from_cn, persist, Ca,
+        ClusterOpts, Start,
+    };
 
     fn opts(name: &str, join: &[&str]) -> ClusterOpts {
         let state_dir = std::env::temp_dir().join(format!("keel-start-{name}-{}", std::process::id()));

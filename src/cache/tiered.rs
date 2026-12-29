@@ -2,11 +2,11 @@ use std::any::Any;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use pingora::cache::{
-    storage::{HandleMiss, HitHandler, MissHandler, MissFinishType, PurgeOutcome, PurgeTarget, PurgeType},
-    CacheMeta, CacheKey, MemCache, Storage,
-};
 use pingora::cache::trace::SpanHandle;
+use pingora::cache::{
+    storage::{HandleMiss, HitHandler, MissFinishType, MissHandler, PurgeOutcome, PurgeTarget, PurgeType},
+    CacheKey, CacheMeta, MemCache, Storage,
+};
 
 use super::counted::Counted;
 use super::disk::DiskStore;
@@ -60,11 +60,7 @@ impl Storage for TieredStore {
         Ok(combine(r1, r2))
     }
 
-    async fn expire(
-        &'static self,
-        target: PurgeTarget<'_>,
-        trace: &SpanHandle,
-    ) -> pingora::Result<PurgeOutcome> {
+    async fn expire(&'static self, target: PurgeTarget<'_>, trace: &SpanHandle) -> pingora::Result<PurgeOutcome> {
         // The inherited default would purge both tiers. This keeps L1's body
         // for a revalidation; L2 implements no expire of its own, so its copy
         // is still deleted. Unreachable today — `is_purge` is never overridden,
@@ -74,20 +70,19 @@ impl Storage for TieredStore {
         Ok(combine(r1, r2))
     }
 
-    async fn update_meta(
-        &'static self,
-        key: &CacheKey,
-        meta: &CacheMeta,
-        trace: &SpanHandle,
-    ) -> pingora::Result<bool> {
+    async fn update_meta(&'static self, key: &CacheKey, meta: &CacheMeta, trace: &SpanHandle) -> pingora::Result<bool> {
         let r1 = self.l1.update_meta(key, meta, trace).await?;
         let r2 = self.l2.update_meta(key, meta, trace).await?;
         Ok(r1 || r2)
     }
 
-    fn support_streaming_partial_write(&self) -> bool { false }
+    fn support_streaming_partial_write(&self) -> bool {
+        false
+    }
 
-    fn as_any(&self) -> &(dyn Any + Send + Sync) { self }
+    fn as_any(&self) -> &(dyn Any + Send + Sync) {
+        self
+    }
 }
 
 /// One outcome for two tiers. `Expired` outranks `Purged` because the entry

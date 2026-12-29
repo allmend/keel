@@ -101,9 +101,7 @@ impl Disk {
     fn load(&self) -> Result<Loaded> {
         let txn = self.db.begin_read().map_err(io)?;
         let meta = txn.open_table(META).map_err(io)?;
-        let get = |key: &str| -> Result<Option<Vec<u8>>> {
-            Ok(meta.get(key).map_err(io)?.map(|v| v.value().to_vec()))
-        };
+        let get = |key: &str| -> Result<Option<Vec<u8>>> { Ok(meta.get(key).map_err(io)?.map(|v| v.value().to_vec())) };
         let decode = |key: &str| -> Result<Option<serde_json::Value>> {
             get(key)?.map(|b| serde_json::from_slice(&b).with_context(|| format!("{key} is not readable"))).transpose()
         };

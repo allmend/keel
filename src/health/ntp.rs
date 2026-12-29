@@ -29,10 +29,7 @@ impl Probe for NtpProbe {
 }
 
 fn now_ntp_seconds() -> u32 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| (d.as_secs() + NTP_UNIX_OFFSET) as u32)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| (d.as_secs() + NTP_UNIX_OFFSET) as u32).unwrap_or(0)
 }
 
 /// 48-byte client request: LI 0, version 4, mode 3, transmit timestamp set

@@ -66,7 +66,8 @@ fn parse_v1(buf: &[u8]) -> Result<Header, Error> {
         Some("UNKNOWN") => None,
         Some(family @ ("TCP4" | "TCP6")) => {
             let src: IpAddr = parts.next().and_then(|s| s.parse().ok()).ok_or(Error::Invalid("v1 source address"))?;
-            let dst: IpAddr = parts.next().and_then(|s| s.parse().ok()).ok_or(Error::Invalid("v1 destination address"))?;
+            let dst: IpAddr =
+                parts.next().and_then(|s| s.parse().ok()).ok_or(Error::Invalid("v1 destination address"))?;
             let sport: u16 = parts.next().and_then(|s| s.parse().ok()).ok_or(Error::Invalid("v1 source port"))?;
             let dport: u16 = parts.next().and_then(|s| s.parse().ok()).ok_or(Error::Invalid("v1 destination port"))?;
             if parts.next().is_some() {
@@ -121,7 +122,10 @@ fn parse_v2(buf: &[u8]) -> Result<Header, Error> {
                 d.copy_from_slice(&body[16..32]);
                 let sport = u16::from_be_bytes([body[32], body[33]]);
                 let dport = u16::from_be_bytes([body[34], body[35]]);
-                Some((SocketAddr::new(Ipv6Addr::from(s).into(), sport), SocketAddr::new(Ipv6Addr::from(d).into(), dport)))
+                Some((
+                    SocketAddr::new(Ipv6Addr::from(s).into(), sport),
+                    SocketAddr::new(Ipv6Addr::from(d).into(), dport),
+                ))
             }
             0 => None, // AF_UNSPEC with PROXY command: sender knows nothing
             _ => return Err(Error::Invalid("v2 address family")),
@@ -202,7 +206,10 @@ mod tests {
     fn v1_examples_from_the_spec() {
         let h = parse(b"PROXY TCP4 255.255.255.255 255.255.255.255 65535 65535\r\nGET /").unwrap();
         assert_eq!(h.consumed, 56);
-        assert_eq!(h.addresses, Some(("255.255.255.255:65535".parse().unwrap(), "255.255.255.255:65535".parse().unwrap())));
+        assert_eq!(
+            h.addresses,
+            Some(("255.255.255.255:65535".parse().unwrap(), "255.255.255.255:65535".parse().unwrap()))
+        );
         let h = parse(b"PROXY TCP6 ffff:f...f:ffff ffff:f...f:ffff 65535 65535\r\n");
         assert!(matches!(h, Err(Error::Invalid(_))), "abbreviated spec placeholder is not a real address");
         let h = parse(b"PROXY TCP6 2001:db8::1 2001:db8::2 12345 443\r\n").unwrap();
@@ -259,7 +266,6 @@ mod tests {
         let (server, _) = listener.accept().await.unwrap();
         (client, pingora::protocols::l4::stream::Stream::from(server))
     }
-
 
     #[test]
     fn parse_survives_arbitrary_bytes() {

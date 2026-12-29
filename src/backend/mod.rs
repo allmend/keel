@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use arc_swap::ArcSwap;
 use pingora::lb::{
     discovery::Static,
-    selection::{Consistent, RoundRobin, Random},
+    selection::{Consistent, Random, RoundRobin},
     Backend, Backends, LoadBalancer,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -181,7 +181,10 @@ impl Pools {
         let mut built = HashMap::new();
         for (name, pool_cfg) in &cfg.pools {
             if pool_cfg.passive.enabled {
-                passive.insert(name.clone(), PassiveRule { failures: pool_cfg.passive.failures, eject_for: pool_cfg.passive.eject_for });
+                passive.insert(
+                    name.clone(),
+                    PassiveRule { failures: pool_cfg.passive.failures, eject_for: pool_cfg.passive.eject_for },
+                );
             }
             let recipe = serde_json::to_string(&(&pool_cfg.algorithm, &pool_cfg.backends))?;
             let old = previous.filter(|p| p.built.get(name) == Some(&recipe)).and_then(|p| p.pools.get(name));
@@ -212,7 +215,9 @@ impl Pools {
                 if drain.get(name).is_some_and(|e| e.contains_key(addr)) {
                     continue;
                 }
-                if !entry.orphan.swap(true, Ordering::Relaxed) && entry.drain_state.load(Ordering::Relaxed) == DRAIN_ACTIVE {
+                if !entry.orphan.swap(true, Ordering::Relaxed)
+                    && entry.drain_state.load(Ordering::Relaxed) == DRAIN_ACTIVE
+                {
                     entry.start_drain();
                     tracing::info!(pool = name, backend = entry.label, "reload: backend removed from config, draining");
                 }
@@ -281,7 +286,10 @@ impl PoolRegistry {
     /// Every backend entry with the pool it belongs to.
     fn entries(&self) -> Vec<(String, Arc<BackendEntry>)> {
         let s = self.state.load();
-        s.drain.iter().flat_map(|(pool, entries)| entries.values().map(move |e| (pool.clone(), Arc::clone(e)))).collect()
+        s.drain
+            .iter()
+            .flat_map(|(pool, entries)| entries.values().map(move |e| (pool.clone(), Arc::clone(e))))
+            .collect()
     }
 
     /// Select a backend from the named pool. Skips draining/removed backends.
@@ -293,7 +301,11 @@ impl PoolRegistry {
     /// Another backend of the pool than `addr` can take traffic.
     pub fn has_available_except(&self, pool_name: &str, addr: SocketAddr) -> bool {
         let now = self.now_ms();
-        self.state.load().drain.get(pool_name).is_some_and(|entries| entries.iter().any(|(a, e)| *a != addr && e.available(now)))
+        self.state
+            .load()
+            .drain
+            .get(pool_name)
+            .is_some_and(|entries| entries.iter().any(|(a, e)| *a != addr && e.available(now)))
     }
 
     /// As [`select`](Self::select), never picking `except`: a retry's
@@ -340,7 +352,8 @@ impl PoolRegistry {
             return;
         }
         entry.health.passive_failures.store(0, Ordering::Relaxed);
-        let available = s.drain.get(pool_name).map_or(0, |entries| entries.values().filter(|e| e.available(now)).count());
+        let available =
+            s.drain.get(pool_name).map_or(0, |entries| entries.values().filter(|e| e.available(now)).count());
         if available <= 1 {
             tracing::debug!(pool = pool_name, backend = %addr, "passive: last available backend, not ejecting");
             return;
@@ -443,7 +456,8 @@ impl PoolRegistry {
     /// All backends across all pools, sorted by pool then address.
     pub fn all_backends(&self) -> Vec<BackendStatus> {
         let now = self.now_ms();
-        let mut result: Vec<BackendStatus> = self.entries().iter().map(|(pool, entry)| status_of(pool, entry, now)).collect();
+        let mut result: Vec<BackendStatus> =
+            self.entries().iter().map(|(pool, entry)| status_of(pool, entry, now)).collect();
         result.sort_by(|a, b| a.pool.cmp(&b.pool).then(a.address.cmp(&b.address)));
         result
     }
@@ -452,8 +466,13 @@ impl PoolRegistry {
     pub fn backends_for_pool(&self, pool_name: &str) -> Vec<BackendStatus> {
         let now = self.now_ms();
         let s = self.state.load();
-        let mut result: Vec<BackendStatus> =
-            s.drain.get(pool_name).into_iter().flat_map(HashMap::values).map(|entry| status_of(pool_name, entry, now)).collect();
+        let mut result: Vec<BackendStatus> = s
+            .drain
+            .get(pool_name)
+            .into_iter()
+            .flat_map(HashMap::values)
+            .map(|entry| status_of(pool_name, entry, now))
+            .collect();
         result.sort_by(|a, b| a.address.cmp(&b.address));
         result
     }
@@ -480,7 +499,9 @@ impl PoolRegistry {
     /// activate; they only finish.
     fn each_named(&self, addr: &str, mut f: impl FnMut(&str, &BackendEntry)) -> Vec<String> {
         let mut found = Vec::new();
-        for (pool, entry) in self.entries().iter().filter(|(_, e)| !e.orphan.load(Ordering::Relaxed) && names(addr, &e.label)) {
+        for (pool, entry) in
+            self.entries().iter().filter(|(_, e)| !e.orphan.load(Ordering::Relaxed) && names(addr, &e.label))
+        {
             f(pool, entry);
             found.push(pool.clone());
         }
@@ -504,10 +525,7 @@ pub fn names(addr: &str, label: &str) -> bool {
 }
 
 fn is_available(entries: &HashMap<SocketAddr, Arc<BackendEntry>>, addr: &SocketAddr, now_ms: u64) -> bool {
-    entries
-        .get(addr)
-        .map(|e| e.available(now_ms))
-        .unwrap_or(true) // unknown backends are treated as available
+    entries.get(addr).map(|e| e.available(now_ms)).unwrap_or(true) // unknown backends are treated as available
 }
 
 fn status_of(pool: &str, entry: &BackendEntry, now_ms: u64) -> BackendStatus {
@@ -551,8 +569,14 @@ impl LeastConnPool {
 
     /// The available backend with the fewest connections per unit of
     /// weight, as nginx's weighted least_conn; ties go to the first listed.
-    fn select(&self, entries: &HashMap<SocketAddr, Arc<BackendEntry>>, now_ms: u64, except: Option<SocketAddr>) -> Option<SocketAddr> {
-        let conns = |e: &LeastConnEntry| entries.get(&e.addr).map(|d| d.connections.load(Ordering::Relaxed)).unwrap_or(0);
+    fn select(
+        &self,
+        entries: &HashMap<SocketAddr, Arc<BackendEntry>>,
+        now_ms: u64,
+        except: Option<SocketAddr>,
+    ) -> Option<SocketAddr> {
+        let conns =
+            |e: &LeastConnEntry| entries.get(&e.addr).map(|d| d.connections.load(Ordering::Relaxed)).unwrap_or(0);
         let addr = self
             .backends
             .iter()
@@ -581,9 +605,7 @@ where
     let backends: BTreeSet<Backend> = addrs
         .iter()
         .zip(weights.iter())
-        .map(|(addr, &weight)| {
-            Backend::new_with_weight(addr, weight).map_err(|e| anyhow::anyhow!("{e}"))
-        })
+        .map(|(addr, &weight)| Backend::new_with_weight(addr, weight).map_err(|e| anyhow::anyhow!("{e}")))
         .collect::<Result<_>>()?;
 
     let lb = LoadBalancer::from_backends(Backends::new(Static::new(backends)));
@@ -656,8 +678,7 @@ mod tests {
         let reg = PoolRegistry::new(HashMap::new(), drain, HashMap::new());
 
         let cfg: crate::config::Config =
-            crate::config::parse("pool \"web\" {\n  backend \"[2001:db8:0::7]:80\" {}\n}\n")
-                .expect("config parses");
+            crate::config::parse("pool \"web\" {\n  backend \"[2001:db8:0::7]:80\" {}\n}\n").expect("config parses");
         reg.commit(reg.prepare(&cfg).unwrap());
         assert_eq!(
             reg.backend("web", "[2001:db8::7]:80".parse().unwrap()).unwrap().drain_state.load(Ordering::Relaxed),
@@ -687,7 +708,11 @@ mod tests {
         let next = "pool \"web\" {\n  backend \"127.0.1.1:80\" {}\n  backend \"127.0.1.3:80\" { weight = 3 }\n}\npool \"api\" {\n  backend \"127.0.1.9:80\" {}\n}\n";
         reg.commit(reg.prepare(&pools(next)).unwrap());
         assert_eq!(drain_state(&reg, "web", "127.0.1.1:80"), Some(DRAIN_REMOVED), "a kept backend keeps its drain");
-        assert_eq!(drain_state(&reg, "web", "127.0.1.2:80"), Some(DRAIN_DRAINING), "removed, one connection still open");
+        assert_eq!(
+            drain_state(&reg, "web", "127.0.1.2:80"),
+            Some(DRAIN_DRAINING),
+            "removed, one connection still open"
+        );
         assert_eq!(reg.select("web", b""), Some("127.0.1.3:80".parse().unwrap()), "the new backend takes traffic");
         assert_eq!(reg.select("api", b""), Some("127.0.1.9:80".parse().unwrap()), "and the new pool");
         assert!(reg.drain_by_address("127.0.1.2:80").is_empty(), "a removed backend is not the operator's to drain");
@@ -733,7 +758,10 @@ mod tests {
         assert_eq!(state(&reg), DRAIN_REMOVED);
         // Drained with nothing open: removed at once.
         assert_eq!(reg.drain_by_address("127.0.0.8:2"), ["p"]);
-        assert_eq!(reg.backend("p", "127.0.0.8:2".parse().unwrap()).unwrap().drain_state.load(Ordering::Relaxed), DRAIN_REMOVED);
+        assert_eq!(
+            reg.backend("p", "127.0.0.8:2".parse().unwrap()).unwrap().drain_state.load(Ordering::Relaxed),
+            DRAIN_REMOVED
+        );
     }
 
     #[test]
@@ -751,7 +779,10 @@ mod tests {
         crate::metrics::BackendSeries::new("p", "127.0.0.9:2").set_healthy(true);
         assert!(!reg.initializing());
         assert_eq!(selections(&reg, 6), ["127.0.0.9:2".parse().unwrap()].into_iter().collect());
-        assert_eq!(reg.backends_for_pool("p").iter().find(|b| b.address == a.to_string()).unwrap().healthy, Some(false));
+        assert_eq!(
+            reg.backends_for_pool("p").iter().find(|b| b.address == a.to_string()).unwrap().healthy,
+            Some(false)
+        );
         verdict.set_healthy(true);
         assert_eq!(selections(&reg, 6).len(), 2);
     }

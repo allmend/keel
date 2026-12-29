@@ -46,7 +46,8 @@ impl Handover {
     fn fds(&self) -> Vec<RawFd> {
         let tcp = self.tcp.iter().map(|(_, fd)| *fd);
         let udp = self.udp.iter().flat_map(|(_, fds)| fds.iter().copied());
-        let rest = [self.icmp4, self.icmp6, Some(self.control_socket), self.control_remote, Some(self.metrics), self.region];
+        let rest =
+            [self.icmp4, self.icmp6, Some(self.control_socket), self.control_remote, Some(self.metrics), self.region];
         tcp.chain(udp).chain(rest.into_iter().flatten()).collect()
     }
 }
@@ -68,9 +69,18 @@ pub fn take() -> Option<Handover> {
 /// Try the new binary before the exec that cannot be taken back.
 pub fn preflight(exe: &Path, node_file: &str) -> Result<()> {
     let run = |args: &[&str]| -> Result<()> {
-        let out = std::process::Command::new(exe).args(args).env_remove(ENV).output().with_context(|| format!("cannot run {}", exe.display()))?;
+        let out = std::process::Command::new(exe)
+            .args(args)
+            .env_remove(ENV)
+            .output()
+            .with_context(|| format!("cannot run {}", exe.display()))?;
         if !out.status.success() {
-            anyhow::bail!("{} {} failed: {}", exe.display(), args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+            anyhow::bail!(
+                "{} {} failed: {}",
+                exe.display(),
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
         }
         Ok(())
     };

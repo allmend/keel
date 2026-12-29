@@ -150,12 +150,15 @@ impl<T: Read + Write> ReadWrite for T {}
 fn sample(stack: &Stack, series: &str) -> Result<f64> {
     let (status, body) = http_get(stack.addr("keel", 10790)?, "metrics", "/metrics")?;
     anyhow::ensure!(status == 200, "GET /metrics: {status}");
-    let line = body.lines().find(|l| l.starts_with(series)).ok_or_else(|| anyhow::anyhow!("no {series} in:\n{body}"))?;
+    let line =
+        body.lines().find(|l| l.starts_with(series)).ok_or_else(|| anyhow::anyhow!("no {series} in:\n{body}"))?;
     Ok(line.rsplit(' ').next().unwrap_or_default().parse()?)
 }
 
 fn wait_for_sample(stack: &Stack, series: &str, want: f64) -> Result<()> {
-    wait_until(&format!("{series} = {want}"), Duration::from_secs(10), || Ok((sample(stack, series)? == want).then_some(())))
+    wait_until(&format!("{series} = {want}"), Duration::from_secs(10), || {
+        Ok((sample(stack, series)? == want).then_some(()))
+    })
 }
 
 #[test]
@@ -233,7 +236,11 @@ fn websockets_pass_through_count_as_connections_and_are_logged_on_close() -> Res
     })?;
     assert_eq!(entries[3]["error"].as_str(), Some("downstream"), "{logs}");
     for e in &entries[..3] {
-        assert_eq!((e["status"].as_u64(), e["pool"].as_str(), e["error"].as_str()), (Some(101), Some("web"), None), "{e}");
+        assert_eq!(
+            (e["status"].as_u64(), e["pool"].as_str(), e["error"].as_str()),
+            (Some(101), Some("web"), None),
+            "{e}"
+        );
         assert!(e["bytes_in"].as_u64() > Some(0) && e["bytes_out"].as_u64() > Some(0), "{e}");
     }
     let tls = &entries[2];
@@ -253,6 +260,9 @@ fn websockets_pass_through_count_as_connections_and_are_logged_on_close() -> Res
     let mut rest = Vec::new();
     let _ = ws.read_to_end(&mut rest);
     let closed = signalled.elapsed();
-    assert!(closed >= Duration::from_millis(1500) && closed < Duration::from_secs(5), "closed {closed:?} after SIGTERM, grace_period 2s");
+    assert!(
+        closed >= Duration::from_millis(1500) && closed < Duration::from_secs(5),
+        "closed {closed:?} after SIGTERM, grace_period 2s"
+    );
     Ok(())
 }

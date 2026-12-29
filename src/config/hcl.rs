@@ -42,7 +42,11 @@ impl Source<'_> {
     fn pos(&self, offset: usize) -> Pos {
         let before = &self.text[..offset.min(self.text.len())];
         let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-        Pos { file: self.name.clone(), line: before.matches('\n').count() + 1, column: before[line_start..].chars().count() + 1 }
+        Pos {
+            file: self.name.clone(),
+            line: before.matches('\n').count() + 1,
+            column: before[line_start..].chars().count() + 1,
+        }
     }
 
     fn at(&self, span: Option<std::ops::Range<usize>>) -> Pos {
@@ -96,7 +100,8 @@ pub enum Role {
 /// Sections of the node file: how this node is reached and run.
 const NODE_SECTIONS: [&str; 4] = ["keel", "cluster", "control", "metrics"];
 /// `keel` settings that describe the node rather than the load balancer.
-pub const NODE_KEEL_KEYS: [&str; 7] = ["workers", "user", "group", "control_user", "control_socket", "state_dir", "config_dir"];
+pub const NODE_KEEL_KEYS: [&str; 7] =
+    ["workers", "user", "group", "control_user", "control_socket", "state_dir", "config_dir"];
 /// Sections only the root file of the config directory may hold; the other
 /// files add pools, vhosts, listeners and certificates.
 const ROOT_ONLY_SECTIONS: [&str; 4] = ["keel", "access_log", "acme", "cache"];
@@ -122,7 +127,14 @@ struct BlockSpec {
     body: &'static str,
 }
 
-const fn spec(parent: &'static str, ident: &'static str, field: &'static str, labels: &'static [&'static str], many: Many, body: &'static str) -> BlockSpec {
+const fn spec(
+    parent: &'static str,
+    ident: &'static str,
+    field: &'static str,
+    labels: &'static [&'static str],
+    many: Many,
+    body: &'static str,
+) -> BlockSpec {
     BlockSpec { parent, ident, field, labels, many, body }
 }
 
@@ -190,7 +202,8 @@ pub fn read(node: Option<&Source>, config: &[Source]) -> Result<Document> {
     let mut node_locals = Locals::collect(&bodies[..node_count], &sources, 0)?;
     let mut config_locals = Locals::collect(&bodies[node_count..], &sources, node_count)?;
 
-    let mut reader = Reader { sources: &sources, doc: Document { value: Map::new(), spans: HashMap::new() }, keel_from: None };
+    let mut reader =
+        Reader { sources: &sources, doc: Document { value: Map::new(), spans: HashMap::new() }, keel_from: None };
     for (i, body) in bodies.iter().enumerate() {
         let (role, locals) = match i {
             i if i < node_count => (Role::Node, &mut node_locals),
@@ -289,7 +302,9 @@ fn eval(expr: &Expression, source: &Source, sources: &[Source], locals: &mut Loc
             let pos = source.at(t.span());
             let mut ops = t.operators.iter();
             let name = match (&t.expr, ops.next().map(|o| o.value())) {
-                (Expression::Variable(v), Some(TraversalOperator::GetAttr(name))) if v.as_str() == "local" => name.as_str(),
+                (Expression::Variable(v), Some(TraversalOperator::GetAttr(name))) if v.as_str() == "local" => {
+                    name.as_str()
+                }
                 _ => return Err(error_at(&pos, format!("only local.<name> can be referred to: {NOT_A_VALUE}"))),
             };
             let mut value = locals.get(name, sources, &pos)?;
@@ -302,7 +317,9 @@ fn eval(expr: &Expression, source: &Source, sources: &[Source], locals: &mut Loc
                         _ => None,
                     },
                     TraversalOperator::LegacyIndex(i) => value.get(*i.value() as usize).cloned(),
-                    TraversalOperator::AttrSplat(_) | TraversalOperator::FullSplat(_) => return refuse("splat expressions are"),
+                    TraversalOperator::AttrSplat(_) | TraversalOperator::FullSplat(_) => {
+                        return refuse("splat expressions are")
+                    }
                 }
                 .ok_or_else(|| error_at(&pos, format!("local.{name} has no such element")))?;
             }
@@ -347,10 +364,18 @@ fn template(t: &Template, source: &Source, sources: &[Source], locals: &mut Loca
             Element::Interpolation(i) => match eval(&i.expr, source, sources, locals)? {
                 Value::String(s) => out.push_str(&s),
                 v @ (Value::Number(_) | Value::Bool(_)) => out.push_str(&v.to_string()),
-                _ => return Err(error_at(&source.at(i.expr.span()), "only strings, numbers and booleans can be interpolated")),
+                _ => {
+                    return Err(error_at(
+                        &source.at(i.expr.span()),
+                        "only strings, numbers and booleans can be interpolated",
+                    ))
+                }
             },
             Element::Directive(d) => {
-                return Err(error_at(&source.at(d.span()), format!("template directives (%{{if}}, %{{for}}) are not supported: {NOT_A_VALUE}")))
+                return Err(error_at(
+                    &source.at(d.span()),
+                    format!("template directives (%{{if}}, %{{for}}) are not supported: {NOT_A_VALUE}"),
+                ))
             }
         }
     }
@@ -363,7 +388,10 @@ impl Reader<'_> {
         for structure in body.iter() {
             let block = match structure {
                 Structure::Attribute(attr) => {
-                    return Err(error_at(&source.at(attr.key.span()), format!("unknown attribute `{}`: the top level holds blocks only", attr.key.as_str())))
+                    return Err(error_at(
+                        &source.at(attr.key.span()),
+                        format!("unknown attribute `{}`: the top level holds blocks only", attr.key.as_str()),
+                    ))
                 }
                 Structure::Block(block) if block.has_ident("locals") => continue,
                 Structure::Block(block) => block,
@@ -373,7 +401,10 @@ impl Reader<'_> {
             let node_file = "the node file";
             match role {
                 Role::Node if !NODE_SECTIONS.contains(&ident) && lookup("", ident).is_some() => {
-                    return Err(error_at(&pos, format!("`{ident}` belongs in the config directory, not in {node_file}")))
+                    return Err(error_at(
+                        &pos,
+                        format!("`{ident}` belongs in the config directory, not in {node_file}"),
+                    ))
                 }
                 Role::Root | Role::Other if NODE_SECTIONS.contains(&ident) && ident != "keel" => {
                     return Err(error_at(&pos, format!("`{ident}` belongs in {node_file}")))
@@ -388,7 +419,9 @@ impl Reader<'_> {
                     let key = attr.key.as_str();
                     let node_key = NODE_KEEL_KEYS.contains(&key);
                     let wrong = match role {
-                        Role::Node if !node_key => Some(format!("`keel.{key}` belongs in the config directory's {}", super::ROOT_FILE)),
+                        Role::Node if !node_key => {
+                            Some(format!("`keel.{key}` belongs in the config directory's {}", super::ROOT_FILE))
+                        }
                         Role::Root if node_key => Some(format!("`keel.{key}` belongs in {node_file}")),
                         _ => None,
                     };
@@ -417,7 +450,16 @@ impl Reader<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn body(&mut self, body: &Body, index: usize, ctx: &str, path: &str, labels: &[&str], obj: &mut Map<String, Value>, locals: &mut Locals) -> Result<()> {
+    fn body(
+        &mut self,
+        body: &Body,
+        index: usize,
+        ctx: &str,
+        path: &str,
+        labels: &[&str],
+        obj: &mut Map<String, Value>,
+        locals: &mut Locals,
+    ) -> Result<()> {
         let source = &self.sources[index];
         for structure in body.iter() {
             match structure {
@@ -446,7 +488,15 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn block(&mut self, block: &Block, index: usize, ctx: &str, path: &str, obj: &mut Map<String, Value>, locals: &mut Locals) -> Result<()> {
+    fn block(
+        &mut self,
+        block: &Block,
+        index: usize,
+        ctx: &str,
+        path: &str,
+        obj: &mut Map<String, Value>,
+        locals: &mut Locals,
+    ) -> Result<()> {
         let source = &self.sources[index];
         let ident = block.ident.as_str();
         let pos = source.at(block.ident.span());
@@ -456,7 +506,9 @@ impl Reader<'_> {
         if block.labels.len() != label_names.len() {
             let wanted = match label_names {
                 [] => "no labels".to_owned(),
-                names => format!("{} label{}: {}", names.len(), if names.len() == 1 { "" } else { "s" }, names.join(", ")),
+                names => {
+                    format!("{} label{}: {}", names.len(), if names.len() == 1 { "" } else { "s" }, names.join(", "))
+                }
             };
             return Err(error_at(&pos, format!("a `{ident}` block takes {wanted}")));
         }
@@ -573,7 +625,10 @@ vhost "a.test" {
         let v = Value::Object(d.value.clone());
         assert_eq!(v["pools"]["web"]["backends"][0], serde_json::json!({"address": "10.0.0.1:80", "weight": 2}));
         assert_eq!(v["pools"]["web"]["backends"][1], serde_json::json!({"address": "10.0.0.2:80"}));
-        assert_eq!(v["listeners"][0], serde_json::json!({"name": "http", "protocol": "http", "addresses": ["0.0.0.0"], "port": 80}));
+        assert_eq!(
+            v["listeners"][0],
+            serde_json::json!({"name": "http", "protocol": "http", "addresses": ["0.0.0.0"], "port": 80})
+        );
         assert_eq!(v["vhosts"][0]["routes"][0], serde_json::json!({"path": "/api/", "pool": "web"}));
         assert_eq!(d.locate("pools.web.backends[0].weight").unwrap().to_string(), "keel.hcl:3:27");
         assert_eq!(d.locate("pools.web.backends[1].nothing").unwrap().to_string(), "keel.hcl:4:3");
@@ -638,7 +693,10 @@ certificate "a.test" {
     #[test]
     fn locals_cycles_and_duplicates_are_named() {
         let e = err("locals {\n  a = local.b\n  b = local.a\n}\npool \"p\" { algorithm = local.a }\n");
-        assert!(e.contains("cycle: local.a -> local.b -> local.a") || e.contains("cycle: local.b -> local.a -> local.b"), "{e}");
+        assert!(
+            e.contains("cycle: local.a -> local.b -> local.a") || e.contains("cycle: local.b -> local.a -> local.b"),
+            "{e}"
+        );
 
         let sources = [
             Source { name: "keel.hcl".into(), text: "locals {\n  a = 1\n}\n" },
@@ -667,7 +725,10 @@ certificate "a.test" {
         for (text, wanted) in [
             ("pool \"p\" {\n  backends = []\n}", "keel.hcl:2:3: `backends` is a block here, not an attribute"),
             ("pool \"p\" {\n  passive = {}\n}", "keel.hcl:2:3: `passive` is a block here"),
-            ("pool \"p\" {\n  backend \"a:1\" { address = \"b:1\" }\n}", "keel.hcl:2:19: `address` is set by the block's label"),
+            (
+                "pool \"p\" {\n  backend \"a:1\" { address = \"b:1\" }\n}",
+                "keel.hcl:2:19: `address` is set by the block's label",
+            ),
             ("pool \"p\" {\n  backend {}\n}", "keel.hcl:2:3: a `backend` block takes 1 label: address"),
             ("listener \"http\" \"0.0.0.0:80\" {}", "keel.hcl:1:1: a `listener` block takes 1 label: name"),
             ("pool \"p\" {}\npool \"p\" {}", "keel.hcl:2:1: pool \"p\" is already defined at keel.hcl:1:1"),
@@ -693,7 +754,10 @@ certificate "a.test" {
         assert!(other("cache {}").starts_with("x.hcl:1:1: `cache` may only be set in keel.hcl"));
         assert!(other("keel {}").starts_with("x.hcl:1:1: `keel` may only be set in keel.hcl"));
 
-        let node = Source { name: "node.hcl".into(), text: "keel {\n  workers = 2\n}\nmetrics {\n  address = \"0.0.0.0:1\"\n}\n" };
+        let node = Source {
+            name: "node.hcl".into(),
+            text: "keel {\n  workers = 2\n}\nmetrics {\n  address = \"0.0.0.0:1\"\n}\n",
+        };
         let root = Source { name: "keel.hcl".into(), text: "keel {\n  udp_max_flows = 9\n}\n" };
         let d = read(Some(&node), &[root]).unwrap();
         let v = Value::Object(d.value);

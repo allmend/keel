@@ -91,7 +91,11 @@ impl BoundListeners {
         unsafe {
             BoundListeners {
                 tcp: h.tcp.iter().map(|(a, fd)| (a.clone(), std::net::TcpListener::from_raw_fd(*fd))).collect(),
-                udp: h.udp.iter().map(|(a, fds)| (a.clone(), fds.iter().map(|fd| std::net::UdpSocket::from_raw_fd(*fd)).collect())).collect(),
+                udp: h
+                    .udp
+                    .iter()
+                    .map(|(a, fds)| (a.clone(), fds.iter().map(|fd| std::net::UdpSocket::from_raw_fd(*fd)).collect()))
+                    .collect(),
                 icmp4: h.icmp4.map(|fd| std::net::UdpSocket::from_raw_fd(fd)),
                 icmp6: h.icmp6.map(|fd| std::net::UdpSocket::from_raw_fd(fd)),
             }
@@ -171,10 +175,7 @@ fn resolve_accounts(cfg: &Config) -> Result<Option<Accounts>> {
             cfg.keel.control_user
         );
     };
-    Ok(Some(Accounts {
-        worker: Account { gid, ..user },
-        control: Account { groups: vec![gid], ..control },
-    }))
+    Ok(Some(Accounts { worker: Account { gid, ..user }, control: Account { groups: vec![gid], ..control } }))
 }
 
 /// A user by name, or by number when the system knows no such name (a
@@ -254,7 +255,8 @@ fn prepare_dirs(cfg: &Config, accounts: &Accounts) -> Result<()> {
     // A read-only config directory (a mounted ConfigMap, say) is served
     // from; only writing applied versions back to it fails, and is logged.
     let config = std::path::Path::new(&cfg.keel.config_dir);
-    let owned = create(config).and_then(|()| take_tree(config, control.uid, control.gid)).and_then(|()| mode(config, 0o700));
+    let owned =
+        create(config).and_then(|()| take_tree(config, control.uid, control.gid)).and_then(|()| mode(config, 0o700));
     if let Err(e) = owned {
         warn!(error = %format!("{e:#}"), "master: config directory not writable; applied versions are not written back");
     }
@@ -274,7 +276,8 @@ fn prepare_dirs(cfg: &Config, accounts: &Accounts) -> Result<()> {
 /// afterwards (say, for a log shipper) survives restarts.
 fn take_ownership(path: &std::path::Path, uid: Uid, gid: Gid) -> Result<()> {
     use std::os::unix::fs::MetadataExt;
-    let owner = std::fs::symlink_metadata(path).with_context(|| format!("master: cannot stat {}", path.display()))?.uid();
+    let owner =
+        std::fs::symlink_metadata(path).with_context(|| format!("master: cannot stat {}", path.display()))?.uid();
     if owner == uid.as_raw() {
         return Ok(());
     }
@@ -301,7 +304,12 @@ fn take_tree(path: &std::path::Path, uid: Uid, gid: Gid) -> Result<()> {
 /// Bind every listener of `cfg` on this node. With `previous`, a socket it
 /// already holds for an address is shared, not bound again: old and new
 /// workers then accept from the same queue.
-fn bind_listeners(cfg: &Config, per_listener: usize, root: bool, previous: Option<&BoundListeners>) -> Result<BoundListeners> {
+fn bind_listeners(
+    cfg: &Config,
+    per_listener: usize,
+    root: bool,
+    previous: Option<&BoundListeners>,
+) -> Result<BoundListeners> {
     use socket2::{Domain, Protocol, Socket, Type};
 
     let mut tcp = Vec::new();
@@ -315,12 +323,16 @@ fn bind_listeners(cfg: &Config, per_listener: usize, root: bool, previous: Optio
             Ok(s) => icmp4 = Some(s),
             Err(e) if root => return Err(e).context("master: cannot open ICMPv4 socket"),
             // Without root it takes `net.ipv4.ping_group_range`.
-            Err(e) => warn!(error = %e, "master: cannot open ICMPv4 socket — icmp checks of IPv4 backends pass unconditionally"),
+            Err(e) => {
+                warn!(error = %e, "master: cannot open ICMPv4 socket — icmp checks of IPv4 backends pass unconditionally")
+            }
         }
         match crate::health::icmp::open_socket(true) {
             Ok(s) => icmp6 = Some(s),
             // IPv6 may be disabled on the host; v6 backends then pass unchecked.
-            Err(e) => warn!(error = %e, "master: cannot open ICMPv6 socket — icmp checks of IPv6 backends pass unconditionally"),
+            Err(e) => {
+                warn!(error = %e, "master: cannot open ICMPv6 socket — icmp checks of IPv6 backends pass unconditionally")
+            }
         }
         info!(v4 = icmp4.is_some(), v6 = icmp6.is_some(), "master: opened ICMP sockets for health checks");
     }
@@ -406,10 +418,15 @@ impl ControlListeners {
         let remote_of = |c: &Config| c.control.as_ref().and_then(|c| c.remote.as_ref()).map(|r| r.address.clone());
         let remote = match remote_of(next) {
             None => None,
-            Some(a) if Some(&a) == remote_of(cfg).as_ref() => self.remote.as_ref().map(|r| r.try_clone()).transpose()?,
+            Some(a) if Some(&a) == remote_of(cfg).as_ref() => {
+                self.remote.as_ref().map(|r| r.try_clone()).transpose()?
+            }
             Some(a) => {
                 let addr: std::net::SocketAddr = a.parse().context("control.remote.address")?;
-                Some(std::net::TcpListener::bind(addr).with_context(|| format!("master: cannot bind control.remote {addr}"))?)
+                Some(
+                    std::net::TcpListener::bind(addr)
+                        .with_context(|| format!("master: cannot bind control.remote {addr}"))?,
+                )
             }
         };
         let metrics = if next.metrics.address == cfg.metrics.address {
@@ -431,14 +448,18 @@ impl ControlListeners {
     }
 
     fn fds(&self) -> Vec<RawFd> {
-        [self.socket.as_raw_fd(), self.metrics.as_raw_fd()].into_iter().chain(self.remote.as_ref().map(AsRawFd::as_raw_fd)).collect()
+        [self.socket.as_raw_fd(), self.metrics.as_raw_fd()]
+            .into_iter()
+            .chain(self.remote.as_ref().map(AsRawFd::as_raw_fd))
+            .collect()
     }
 }
 
 fn bind_control(cfg: &Config, accounts: Option<&Accounts>) -> Result<ControlListeners> {
     use std::os::unix::fs::PermissionsExt;
     let path = &cfg.keel.control_socket;
-    std::fs::create_dir_all(cfg.keel.runtime_dir()).with_context(|| format!("master: cannot create the directory of {path}"))?;
+    std::fs::create_dir_all(cfg.keel.runtime_dir())
+        .with_context(|| format!("master: cannot create the directory of {path}"))?;
     let _ = std::fs::remove_file(path);
     let socket = std::os::unix::net::UnixListener::bind(path).with_context(|| format!("master: cannot bind {path}"))?;
     // The control protocol can drain backends and push config to the whole
@@ -455,7 +476,10 @@ fn bind_control(cfg: &Config, accounts: Option<&Accounts>) -> Result<ControlList
         Some(r) => {
             // A literal ip:port, checked at load: nothing to resolve.
             let addr: std::net::SocketAddr = r.address.parse().context("control.remote.address")?;
-            Some(std::net::TcpListener::bind(addr).with_context(|| format!("master: cannot bind control.remote {addr}"))?)
+            Some(
+                std::net::TcpListener::bind(addr)
+                    .with_context(|| format!("master: cannot bind control.remote {addr}"))?,
+            )
         }
         None => None,
     };
@@ -500,7 +524,10 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
         Some(a) => prepare_dirs(&cfg, a)?,
         None => {
             info!("master: not root — every process runs as the invoking user");
-            for dir in [crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket), crate::acme::challenge_dir(&cfg.keel)] {
+            for dir in [
+                crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket),
+                crate::acme::challenge_dir(&cfg.keel),
+            ] {
                 std::fs::create_dir_all(&dir).with_context(|| format!("master: cannot create {}", dir.display()))?;
             }
         }
@@ -544,7 +571,8 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
         info!(generations = inherited.len(), "master: upgraded; taking over from the previous binary");
     }
 
-    let mut control = Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
+    let mut control =
+        Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
     let mut control_backoff = Backoff::default();
     let mut control_due: Option<Instant> = None;
 
@@ -553,7 +581,11 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
     let slot = (0..crate::metrics::GENERATION_SLOTS).find(|s| !inherited.iter().any(|g| g.slot == *s)).unwrap_or(0);
     let mut current = Generation::new(slot, cfg.for_workers());
     // Workers of the previous binary's current generation hand their UDP flows on.
-    let predecessors: Vec<usize> = inherited.iter().find(|g| !g.closing).map(|g| g.workers.iter().map(|(_, i, _)| *i).collect()).unwrap_or_default();
+    let predecessors: Vec<usize> = inherited
+        .iter()
+        .find(|g| !g.closing)
+        .map(|g| g.workers.iter().map(|(_, i, _)| *i).collect())
+        .unwrap_or_default();
     info!(workers = current.cfg.keel.workers, "master: spawning workers");
     // Worker indexes waiting for their restart, and when it is due. Only the
     // current generation's workers come back; each index backs off on its own.
@@ -561,13 +593,24 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
     let mut due: Vec<(usize, Instant)> = Vec::new();
     for i in 0..current.cfg.keel.workers {
         let private = private_fds(&control_listeners, control.as_ref(), bound.as_ref());
-        let pid = spawn_worker(&current.cfg, i, current.stripe(i), predecessors.contains(&i), bound.as_ref(), accounts.as_ref(), &private)?;
+        let pid = spawn_worker(
+            &current.cfg,
+            i,
+            current.stripe(i),
+            predecessors.contains(&i),
+            bound.as_ref(),
+            accounts.as_ref(),
+            &private,
+        )?;
         info!(pid = pid.as_raw(), index = i, "master: worker started");
         current.workers.push((pid, i, Instant::now()));
         // After an upgrade the previous workers still answer on these
         // sockets: the control worker hands the state to this pid.
         if let (Some(c), false) = (&control, inherited.is_empty()) {
-            control_worker::send_to_control(&c.link, &MasterMessage::WorkerRestarted { index: i, pid: Some(pid.as_raw() as u32) });
+            control_worker::send_to_control(
+                &c.link,
+                &MasterMessage::WorkerRestarted { index: i, pid: Some(pid.as_raw() as u32) },
+            );
         }
     }
     crate::metrics::set_workers(current.workers.len());
@@ -611,7 +654,12 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                 }
                 let handover = upgrade::Handover {
                     tcp: bound.iter().flat_map(|b| b.tcp.iter().map(|(a, l)| (a.clone(), l.as_raw_fd()))).collect(),
-                    udp: bound.iter().flat_map(|b| b.udp.iter().map(|(a, s)| (a.clone(), s.iter().map(AsRawFd::as_raw_fd).collect()))).collect(),
+                    udp: bound
+                        .iter()
+                        .flat_map(|b| {
+                            b.udp.iter().map(|(a, s)| (a.clone(), s.iter().map(AsRawFd::as_raw_fd).collect()))
+                        })
+                        .collect(),
                     icmp4: bound.as_ref().and_then(|b| b.icmp4.as_ref().map(AsRawFd::as_raw_fd)),
                     icmp6: bound.as_ref().and_then(|b| b.icmp6.as_ref().map(AsRawFd::as_raw_fd)),
                     control_socket: control_listeners.socket.as_raw_fd(),
@@ -631,7 +679,13 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                 };
                 let e = upgrade::exec(&exe, &handover);
                 error!(error = %format!("{e:#}"), "master: upgrade failed; carrying on with this binary");
-                control = Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
+                control = Some(spawn_control(
+                    &cfg,
+                    &control_listeners,
+                    bound.as_ref(),
+                    accounts.as_ref(),
+                    force_new_cluster,
+                )?);
             }
         }
 
@@ -640,8 +694,10 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
             // SIGTERM = Pingora's plain graceful exit (finish in-flight, no
             // upgrade-socket handoff like SIGQUIT).
             let generations = std::iter::once(&current).chain(pending.as_ref().map(|(g, _, _)| g)).chain(&draining);
-            let children: Vec<Pid> =
-                generations.flat_map(|g| g.workers.iter().map(|(p, _, _)| *p)).chain(control.as_ref().map(|c| c.pid)).collect();
+            let children: Vec<Pid> = generations
+                .flat_map(|g| g.workers.iter().map(|(p, _, _)| *p))
+                .chain(control.as_ref().map(|c| c.pid))
+                .collect();
             for pid in &children {
                 let _ = signal::kill(*pid, Signal::SIGTERM);
             }
@@ -665,11 +721,18 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                     ),
                     Ok(next) => {
                         info!("master: node file changed; restarting the control worker with it");
-                        let addresses = |c: &Config| (c.metrics.address.clone(), c.control.as_ref().and_then(|c| c.remote.as_ref()).map(|r| r.address.clone()));
+                        let addresses = |c: &Config| {
+                            (
+                                c.metrics.address.clone(),
+                                c.control.as_ref().and_then(|c| c.remote.as_ref()).map(|r| r.address.clone()),
+                            )
+                        };
                         if addresses(&cfg) != addresses(&next) {
                             match control_listeners.rebind(&cfg, &next) {
                                 Ok(l) => control_listeners = l,
-                                Err(e) => error!(error = %format!("{e:#}"), "master: new metrics or control address not bound; keeping the old ones"),
+                                Err(e) => {
+                                    error!(error = %format!("{e:#}"), "master: new metrics or control address not bound; keeping the old ones")
+                                }
                             }
                         }
                         if let Some(c) = control.take() {
@@ -678,7 +741,13 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                         }
                         let workers_changed = next.keel.workers != cfg.keel.workers;
                         cfg = next;
-                        control = Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
+                        control = Some(spawn_control(
+                            &cfg,
+                            &control_listeners,
+                            bound.as_ref(),
+                            accounts.as_ref(),
+                            force_new_cluster,
+                        )?);
                         control_due = None;
                         if workers_changed {
                             wanted = true;
@@ -703,7 +772,8 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
             wanted |= read_nudge(&c.link, &mut nudged);
             if wanted && pending.is_none() {
                 wanted = false;
-                let spawn = Spawn { control_listeners: &control_listeners, control: Some(c), accounts: accounts.as_ref() };
+                let spawn =
+                    Spawn { control_listeners: &control_listeners, control: Some(c), accounts: accounts.as_ref() };
                 // The version the control worker handed over: the master reads
                 // it from the state directory itself and validates it like
                 // any config. A node file change runs the current files.
@@ -735,7 +805,10 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                     break;
                 }
             };
-            let _ = std::fs::remove_file(crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket).join(format!("ready-{}", dead.as_raw())));
+            let _ = std::fs::remove_file(
+                crate::control::fanout::worker_socket_dir(&cfg.keel.control_socket)
+                    .join(format!("ready-{}", dead.as_raw())),
+            );
             if control.as_ref().is_some_and(|c| c.pid == dead) {
                 let c = control.take().expect("checked");
                 let delay = control_backoff.after_death(c.started.elapsed());
@@ -784,7 +857,10 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
                 let open = draining.iter().filter(|g| !g.closing).count();
                 if open > MAX_DRAINING {
                     if let Some(oldest) = draining.iter_mut().find(|g| !g.closing) {
-                        warn!(workers = oldest.workers.len(), "master: too many generations draining; closing the oldest");
+                        warn!(
+                            workers = oldest.workers.len(),
+                            "master: too many generations draining; closing the oldest"
+                        );
                         oldest.stop(Signal::SIGINT);
                         oldest.closing = true;
                     }
@@ -810,18 +886,30 @@ pub fn run(cfg: Config, force_new_cluster: bool) -> Result<()> {
         due.retain(|(_, at)| *at > now);
         for index in ready {
             let private = private_fds(&control_listeners, control.as_ref(), bound.as_ref());
-            let pid = spawn_worker(&current.cfg, index, current.stripe(index), false, bound.as_ref(), accounts.as_ref(), &private)?;
+            let pid = spawn_worker(
+                &current.cfg,
+                index,
+                current.stripe(index),
+                false,
+                bound.as_ref(),
+                accounts.as_ref(),
+                &private,
+            )?;
             current.workers.push((pid, index, Instant::now()));
             crate::metrics::set_workers(current.workers.len());
             info!(index, pid = pid.as_raw(), "master: replacement worker started");
             if let Some(c) = &control {
-                control_worker::send_to_control(&c.link, &MasterMessage::WorkerRestarted { index, pid: Some(pid.as_raw() as u32) });
+                control_worker::send_to_control(
+                    &c.link,
+                    &MasterMessage::WorkerRestarted { index, pid: Some(pid.as_raw() as u32) },
+                );
             }
         }
 
         if control.is_none() && control_due.is_some_and(|due| Instant::now() >= due) {
             control_due = None;
-            control = Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
+            control =
+                Some(spawn_control(&cfg, &control_listeners, bound.as_ref(), accounts.as_ref(), force_new_cluster)?);
         }
     }
 }
@@ -951,10 +1039,21 @@ fn start_generation(
     info!(workers, "master: starting new workers for a new version");
     for index in 0..workers {
         let private = private_fds(control_listeners, control, sockets.as_ref());
-        let pid = spawn_worker(&g.cfg, index, g.stripe(index), predecessors.contains(&index), sockets.as_ref(), accounts, &private)?;
+        let pid = spawn_worker(
+            &g.cfg,
+            index,
+            g.stripe(index),
+            predecessors.contains(&index),
+            sockets.as_ref(),
+            accounts,
+            &private,
+        )?;
         g.workers.push((pid, index, Instant::now()));
         if let Some(c) = control {
-            control_worker::send_to_control(&c.link, &MasterMessage::WorkerRestarted { index, pid: Some(pid.as_raw() as u32) });
+            control_worker::send_to_control(
+                &c.link,
+                &MasterMessage::WorkerRestarted { index, pid: Some(pid.as_raw() as u32) },
+            );
         }
     }
     Ok((g, sockets))
@@ -991,7 +1090,11 @@ fn read_nudge(link: &std::os::unix::net::UnixStream, buf: &mut Vec<u8>) -> bool 
 
 /// Descriptors a worker must not keep: the control listeners, the link to
 /// the control worker, and its ICMP sockets.
-fn private_fds(control_listeners: &ControlListeners, control: Option<&Control>, bound: Option<&BoundListeners>) -> Vec<RawFd> {
+fn private_fds(
+    control_listeners: &ControlListeners,
+    control: Option<&Control>,
+    bound: Option<&BoundListeners>,
+) -> Vec<RawFd> {
     let icmp = bound.map(BoundListeners::icmp_fds).unwrap_or_default();
     control_listeners.fds().into_iter().chain(control.map(|c| c.link.as_raw_fd())).chain(icmp).collect()
 }
@@ -1134,7 +1237,10 @@ fn install_signal_handlers() -> Result<()> {
         signal::sigaction(Signal::SIGINT, &shutdown)?;
         signal::sigaction(Signal::SIGQUIT, &shutdown)?;
         signal::sigaction(Signal::SIGHUP, &sighup)?;
-        signal::sigaction(Signal::SIGUSR2, &SigAction::new(SigHandler::Handler(handle_upgrade), SaFlags::SA_RESTART, SigSet::empty()))?;
+        signal::sigaction(
+            Signal::SIGUSR2,
+            &SigAction::new(SigHandler::Handler(handle_upgrade), SaFlags::SA_RESTART, SigSet::empty()),
+        )?;
         // A write to a control worker that just died must not kill the master.
         signal::sigaction(Signal::SIGPIPE, &SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty()))?;
     }

@@ -155,7 +155,8 @@ fn tls_vhost(host: &str, tls: &str) -> String {
     format!("\nvhost \"{host}\" {{\n  pool = \"web\"\n\n  tls {{\n{tls}  }}\n}}\n")
 }
 
-const MARKER_VHOST: &str = "\nvhost \"pushed.test\" {\n  default_action {\n    status = 418\n    body   = \"pushed\"\n  }\n}\n";
+const MARKER_VHOST: &str =
+    "\nvhost \"pushed.test\" {\n  default_action {\n    status = 418\n    body   = \"pushed\"\n  }\n}\n";
 
 fn file_set(entries: &[(&str, String)]) -> keel_control::FileSet {
     entries.iter().map(|(p, t)| (p.to_string(), t.clone())).collect()
@@ -178,8 +179,10 @@ impl Cluster {
     /// [`Cluster::up`] with `extra` services and `config` as every node's
     /// config directory.
     fn up_with(name: &str, extra: &str, config: &[(&str, String)]) -> Result<Cluster> {
-        let mut files: Vec<(String, String)> =
-            vec![("node4.hcl".into(), node_file("node4", "172.29.83.14")), ("node4-config/keel.hcl".into(), lb_config(""))];
+        let mut files: Vec<(String, String)> = vec![
+            ("node4.hcl".into(), node_file("node4", "172.29.83.14")),
+            ("node4-config/keel.hcl".into(), lb_config("")),
+        ];
         for node in NODES {
             files.push((format!("{node}.hcl"), node_file(node, &ip(node))));
             files.push((format!("{node}.args"), String::new()));
@@ -194,15 +197,16 @@ impl Cluster {
             let out = stack.exec("node1", &["test", "-f", "/var/lib/keel/control/ca.crt"])?;
             Ok(out.status.success().then_some(()))
         })?;
-        let out = stack.exec(
-            "node1",
-            &["keel", "credentials", "create", "e2e", "--endpoint", "127.0.0.1:1"],
-        )?;
+        let out = stack.exec("node1", &["keel", "credentials", "create", "e2e", "--endpoint", "127.0.0.1:1"])?;
         anyhow::ensure!(out.status.success(), "credentials create: {}", String::from_utf8_lossy(&out.stderr));
         let control = Control::from_keelconfig(&String::from_utf8_lossy(&out.stdout))?;
         let mut cluster = Cluster { stack, control, ids: BTreeMap::new() };
 
-        wait_until("three voters", Duration::from_secs(90), || Ok((cluster.voters("node1")?.len() == 3).then_some(())))?;
+        wait_until(
+            "three voters",
+            Duration::from_secs(90),
+            || Ok((cluster.voters("node1")?.len() == 3).then_some(())),
+        )?;
         // Followers adopt the cluster's control CA once the leader has
         // committed it; until then they reject these credentials.
         for node in NODES {
@@ -501,7 +505,15 @@ fn a_removed_member_stays_out() -> Result<()> {
     // commit with two voters.
     cluster.stack.start(gone)?;
     std::thread::sleep(Duration::from_secs(5));
-    assert_eq!(cluster.voters(&leader)?, { let mut v = rest.to_vec(); v.sort(); v }, "it is not let back in");
+    assert_eq!(
+        cluster.voters(&leader)?,
+        {
+            let mut v = rest.to_vec();
+            v.sort();
+            v
+        },
+        "it is not let back in"
+    );
     cluster.push(&leader, file_set(&[("keel.hcl", lb_config(MARKER_VHOST))]))?;
 
     // It lost its state and tries to join under its old ID: refused, naming the fix.
@@ -572,7 +584,9 @@ fn an_upgraded_leader_hands_leadership_over_first() -> Result<()> {
     // Handed over, not found missing after an election timeout.
     assert!(cluster.logged(&leader, "cluster: leadership handed over")?, "the old leader handed over");
 
-    wait_until("the upgrade", Duration::from_secs(60), || Ok(cluster.logged(&leader, "master: upgrade complete")?.then_some(())))?;
+    wait_until("the upgrade", Duration::from_secs(60), || {
+        Ok(cluster.logged(&leader, "master: upgrade complete")?.then_some(()))
+    })?;
     // The same member again, with its store: three voters, and it follows.
     wait_until("the upgraded node follows the new leader", Duration::from_secs(30), || {
         let status = cluster.status(&leader).ok();
@@ -638,7 +652,8 @@ fn a_follower_admits_a_joiner() -> Result<()> {
 
     // A fresh identity for node4, which joins through node2.
     let id: u64 = 4_242_424_242;
-    let out = cluster.stack.exec("node4", &["sh", "-c", &format!("mkdir -p /var/lib/keel && echo {id} > {NODE_ID_FILE}")])?;
+    let out =
+        cluster.stack.exec("node4", &["sh", "-c", &format!("mkdir -p /var/lib/keel && echo {id} > {NODE_ID_FILE}")])?;
     anyhow::ensure!(out.status.success(), "write node ID on node4: {}", String::from_utf8_lossy(&out.stderr));
 
     wait_until("node4 a voter", Duration::from_secs(90), || {
@@ -669,7 +684,9 @@ fn a_node_restarts_from_its_stored_state_without_join() -> Result<()> {
     cluster.stack.stop("node3")?;
     cluster.stack.write_file("node3.hcl", &node_hcl(&ip("node3"), None))?;
     cluster.stack.start("node3")?;
-    wait_until("node3 restored", Duration::from_secs(60), || Ok(cluster.logged("node3", "restarting from stored state")?.then_some(())))?;
+    wait_until("node3 restored", Duration::from_secs(60), || {
+        Ok(cluster.logged("node3", "restarting from stored state")?.then_some(()))
+    })?;
     cluster.wait_for_voters("node1", &cluster.all_ids())?;
     assert_eq!(cluster.node_id("node3")?, cluster.id("node3"));
     assert!(!cluster.logged("node1", "lost its state")?, "node3 did not have to rejoin");
@@ -758,7 +775,8 @@ fn a_pushed_file_set_is_written_to_every_config_directory_and_replaces_it() -> R
 
     // Pushed through a follower: forwarded to the leader.
     let marker = MARKER_VHOST.to_owned();
-    let reply = cluster.push(&follower, file_set(&[("keel.hcl", lb_config("")), ("vhosts/pushed.hcl", marker.clone())]))?;
+    let reply =
+        cluster.push(&follower, file_set(&[("keel.hcl", lb_config("")), ("vhosts/pushed.hcl", marker.clone())]))?;
     assert!(reply["version"].as_u64().is_some(), "a version comes back: {reply}");
     for node in NODES {
         cluster.serves_marker(node)?;
@@ -801,7 +819,8 @@ fn a_push_without_quorum_fails_at_once() -> Result<()> {
         cluster.stack.stop(node)?;
     }
     let started = std::time::Instant::now();
-    let err = cluster.push(&leader, file_set(&[("keel.hcl", lb_config(MARKER_VHOST))])).expect_err("no quorum").to_string();
+    let err =
+        cluster.push(&leader, file_set(&[("keel.hcl", lb_config(MARKER_VHOST))])).expect_err("no quorum").to_string();
     assert!(err.contains("no quorum: 1 of 3 members reachable"), "{err}");
     assert!(started.elapsed() < Duration::from_secs(10), "failed at once, not after a commit timeout");
     let (status, _) = http_get(cluster.stack.addr(&leader, 80)?, "e2e.test", "/")?;
@@ -905,10 +924,8 @@ fn every_leader_uses_the_one_acme_account_the_cluster_holds() -> Result<()> {
     // The leader renews on every check (PEBBLE_ACME), so a new leader needs
     // the account without anyone restarting it.
     let vhost = &tls_vhost("acme.test", "    acme = \"test\"\n");
-    let config = [
-        ("keel.hcl", format!("{}{PEBBLE_ACME}", lb_config(vhost))),
-        ("certs/pebble.minica.pem", pebble_root()?),
-    ];
+    let config =
+        [("keel.hcl", format!("{}{PEBBLE_ACME}", lb_config(vhost))), ("certs/pebble.minica.pem", pebble_root()?)];
     let cluster = Cluster::up_with("acme-account", &pebble_service(PEBBLE_IP), &config)?;
     let first = cluster.leader()?;
     wait_until(&format!("{first} commits the account"), Duration::from_secs(120), || {
@@ -955,7 +972,8 @@ fn every_leader_uses_the_one_acme_account_the_cluster_holds() -> Result<()> {
 #[test]
 #[ignore = "needs Docker"]
 fn acme_follows_pushed_config_and_a_vhost_switches_to_acme_live() -> Result<()> {
-    let byo = |host: &str| tls_vhost(host, &format!("    cert = \"certs/{host}.crt\"\n    key  = \"certs/{host}.key\"\n"));
+    let byo =
+        |host: &str| tls_vhost(host, &format!("    cert = \"certs/{host}.crt\"\n    key  = \"certs/{host}.key\"\n"));
     let acme = |host: &str| tls_vhost(host, "    acme = \"test\"\n");
     let cert = |host: &str| -> Result<(String, String, Vec<u8>)> {
         let key = rcgen::KeyPair::generate()?;
@@ -1001,7 +1019,11 @@ fn acme_follows_pushed_config_and_a_vhost_switches_to_acme_live() -> Result<()> 
         wait_until(&format!("{node} serves acme.test"), Duration::from_secs(90), || {
             Ok(served_certificate(addr, "acme.test").ok())
         })?;
-        assert_eq!(served_certificate(addr, "byo.test").ok(), Some(byo_leaf.clone()), "{node}: byo.test survives renewals");
+        assert_eq!(
+            served_certificate(addr, "byo.test").ok(),
+            Some(byo_leaf.clone()),
+            "{node}: byo.test survives renewals"
+        );
         assert!(served_certificate(addr, "gone.test").is_err(), "{node}: gone.test does not come back");
     }
 
@@ -1072,7 +1094,9 @@ fn drain_and_activate_sent_to_one_node_apply_on_every_node() -> Result<()> {
 fn an_even_split_serves_on_both_sides_and_commits_on_neither() -> Result<()> {
     let cluster = Cluster::up("even-split")?;
     // node4 becomes the fourth voter: two sites of two.
-    let out = cluster.stack.exec("node4", &["sh", "-c", &format!("mkdir -p /var/lib/keel && echo 4343434343 > {NODE_ID_FILE}")])?;
+    let out = cluster
+        .stack
+        .exec("node4", &["sh", "-c", &format!("mkdir -p /var/lib/keel && echo 4343434343 > {NODE_ID_FILE}")])?;
     anyhow::ensure!(out.status.success(), "write node ID on node4");
     wait_until("four voters", Duration::from_secs(90), || Ok((cluster.voters("node1")?.len() == 4).then_some(())))?;
 
@@ -1098,7 +1122,9 @@ fn an_even_split_serves_on_both_sides_and_commits_on_neither() -> Result<()> {
     // Healed: one cluster again, and writes commit.
     cluster.stack.reconnect("node3", &ip("node3"))?;
     cluster.stack.reconnect("node4", "172.29.83.14")?;
-    wait_until("a push commits after the split", Duration::from_secs(90), || Ok(push("node1")?.status.success().then_some(())))?;
+    wait_until("a push commits after the split", Duration::from_secs(90), || {
+        Ok(push("node1")?.status.success().then_some(()))
+    })?;
     Ok(())
 }
 
@@ -1125,16 +1151,24 @@ fn a_single_node_grows_into_a_cluster_and_keeps_its_state() -> Result<()> {
         let mut full = vec!["keel"];
         full.extend_from_slice(args);
         let out = stack.exec(node, &full)?;
-        anyhow::ensure!(out.status.success(), "{node}: keel {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr));
+        anyhow::ensure!(
+            out.status.success(),
+            "{node}: keel {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        );
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     };
-    let id_of = |status: &str| status.lines().find_map(|l| l.trim().strip_prefix("Node ID:").map(|v| v.trim().to_owned()));
+    let id_of =
+        |status: &str| status.lines().find_map(|l| l.trim().strip_prefix("Node ID:").map(|v| v.trim().to_owned()));
     let alone = wait_until("node1 leads its cluster of one", Duration::from_secs(60), || {
         Ok(local("node1", &["cluster", "status"]).ok().filter(|s| s.contains("leader")))
     })?;
     // State worth keeping: a drain, committed on the node alone, once its
     // workers answer.
-    wait_until("node1 drains", Duration::from_secs(30), || Ok(local("node1", &["backend", "drain", "172.29.83.20:80"]).ok()))?;
+    wait_until("node1 drains", Duration::from_secs(30), || {
+        Ok(local("node1", &["backend", "drain", "172.29.83.20:80"]).ok())
+    })?;
 
     // node1 gets its cluster section and a restart; the others join it.
     stack.stop("node1")?;

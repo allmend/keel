@@ -5,15 +5,16 @@ use std::ops::RangeBounds;
 use std::sync::{Arc, RwLock};
 
 use openraft::{
-    BasicNode, Entry, LogId, LogState, RaftLogReader, RaftSnapshotBuilder,
-    Snapshot, SnapshotMeta, StoredMembership, Vote,
     storage::{LogFlushed, RaftLogStorage, RaftStateMachine},
+    BasicNode, Entry, LogId, LogState, RaftLogReader, RaftSnapshotBuilder, Snapshot, SnapshotMeta, StoredMembership,
+    Vote,
 };
 
 use crate::cluster::persist::{Disk, Loaded, StoredSnapshot};
 use crate::cluster::types::{
-    AcmeAccountMap, CertMap, ChallengeMap, ClientRequest, ClientResponse, ClusterCaPair, ClusterState, ConfigVersion, DrainedSet, RetiredSet,
-    NodeId, TypeConfig, ControlCaPair};
+    AcmeAccountMap, CertMap, ChallengeMap, ClientRequest, ClientResponse, ClusterCaPair, ClusterState, ConfigVersion,
+    ControlCaPair, DrainedSet, NodeId, RetiredSet, TypeConfig,
+};
 
 fn disk_err(e: anyhow::Error) -> openraft::StorageError<NodeId> {
     openraft::StorageIOError::write(openraft::AnyError::error(format!("{e:#}"))).into()
@@ -64,21 +65,13 @@ impl RaftLogReader<TypeConfig> for LogStore {
 impl RaftLogStorage<TypeConfig> for LogStore {
     type LogReader = Self;
 
-    async fn get_log_state(
-        &mut self,
-    ) -> Result<LogState<TypeConfig>, openraft::StorageError<NodeId>> {
+    async fn get_log_state(&mut self) -> Result<LogState<TypeConfig>, openraft::StorageError<NodeId>> {
         let d = self.0.read().unwrap();
         let last = d.log.values().last().map(|e| e.log_id);
-        Ok(LogState {
-            last_purged_log_id: d.last_purged,
-            last_log_id: last,
-        })
+        Ok(LogState { last_purged_log_id: d.last_purged, last_log_id: last })
     }
 
-    async fn save_committed(
-        &mut self,
-        committed: Option<LogId<NodeId>>,
-    ) -> Result<(), openraft::StorageError<NodeId>> {
+    async fn save_committed(&mut self, committed: Option<LogId<NodeId>>) -> Result<(), openraft::StorageError<NodeId>> {
         if let Some(disk) = self.disk() {
             disk.save_committed(&committed).map_err(disk_err)?;
         }
@@ -86,16 +79,11 @@ impl RaftLogStorage<TypeConfig> for LogStore {
         Ok(())
     }
 
-    async fn read_committed(
-        &mut self,
-    ) -> Result<Option<LogId<NodeId>>, openraft::StorageError<NodeId>> {
+    async fn read_committed(&mut self) -> Result<Option<LogId<NodeId>>, openraft::StorageError<NodeId>> {
         Ok(self.0.read().unwrap().committed)
     }
 
-    async fn save_vote(
-        &mut self,
-        vote: &Vote<NodeId>,
-    ) -> Result<(), openraft::StorageError<NodeId>> {
+    async fn save_vote(&mut self, vote: &Vote<NodeId>) -> Result<(), openraft::StorageError<NodeId>> {
         if let Some(disk) = self.disk() {
             disk.save_vote(vote).map_err(disk_err)?;
         }
@@ -103,9 +91,7 @@ impl RaftLogStorage<TypeConfig> for LogStore {
         Ok(())
     }
 
-    async fn read_vote(
-        &mut self,
-    ) -> Result<Option<Vote<NodeId>>, openraft::StorageError<NodeId>> {
+    async fn read_vote(&mut self) -> Result<Option<Vote<NodeId>>, openraft::StorageError<NodeId>> {
         Ok(self.0.read().unwrap().vote)
     }
 
@@ -131,10 +117,7 @@ impl RaftLogStorage<TypeConfig> for LogStore {
         Ok(())
     }
 
-    async fn truncate(
-        &mut self,
-        log_id: LogId<NodeId>,
-    ) -> Result<(), openraft::StorageError<NodeId>> {
+    async fn truncate(&mut self, log_id: LogId<NodeId>) -> Result<(), openraft::StorageError<NodeId>> {
         if let Some(disk) = self.disk() {
             disk.truncate(log_id.index).map_err(disk_err)?;
         }
@@ -146,10 +129,7 @@ impl RaftLogStorage<TypeConfig> for LogStore {
         Ok(())
     }
 
-    async fn purge(
-        &mut self,
-        log_id: LogId<NodeId>,
-    ) -> Result<(), openraft::StorageError<NodeId>> {
+    async fn purge(&mut self, log_id: LogId<NodeId>) -> Result<(), openraft::StorageError<NodeId>> {
         if let Some(disk) = self.disk() {
             disk.purge(&log_id).map_err(disk_err)?;
         }
@@ -228,7 +208,10 @@ impl StateMachineData {
 
 // The error is openraft's own storage error, returned unchanged to it.
 #[allow(clippy::result_large_err)]
-fn decode_state(meta: &SnapshotMeta<NodeId, BasicNode>, data: &[u8]) -> Result<ClusterState, openraft::StorageError<NodeId>> {
+fn decode_state(
+    meta: &SnapshotMeta<NodeId, BasicNode>,
+    data: &[u8],
+) -> Result<ClusterState, openraft::StorageError<NodeId>> {
     // A corrupt snapshot must surface as a storage error, not silently reset
     // the cluster state (config + drain map) to default.
     serde_json::from_slice(data).map_err(|e| {
@@ -286,9 +269,7 @@ impl StateMachine {
 }
 
 impl RaftSnapshotBuilder<TypeConfig> for StateMachine {
-    async fn build_snapshot(
-        &mut self,
-    ) -> Result<Snapshot<TypeConfig>, openraft::StorageError<NodeId>> {
+    async fn build_snapshot(&mut self) -> Result<Snapshot<TypeConfig>, openraft::StorageError<NodeId>> {
         let d = self.0.read().unwrap();
         let data = serde_json::to_vec(&d.state).unwrap_or_default();
         let meta = SnapshotMeta {
@@ -303,13 +284,13 @@ impl RaftSnapshotBuilder<TypeConfig> for StateMachine {
         // Stored before openraft purges the log it covers.
         if let Some(disk) = &d.disk {
             disk.save_snapshot(&StoredSnapshot { meta: meta.clone(), data: data.clone() }).map_err(|e| {
-                openraft::StorageIOError::write_snapshot(Some(meta.signature()), openraft::AnyError::error(format!("{e:#}")))
+                openraft::StorageIOError::write_snapshot(
+                    Some(meta.signature()),
+                    openraft::AnyError::error(format!("{e:#}")),
+                )
             })?;
         }
-        Ok(Snapshot {
-            meta,
-            snapshot: Box::new(Cursor::new(data)),
-        })
+        Ok(Snapshot { meta, snapshot: Box::new(Cursor::new(data)) })
     }
 }
 
@@ -318,18 +299,12 @@ impl RaftStateMachine<TypeConfig> for StateMachine {
 
     async fn applied_state(
         &mut self,
-    ) -> Result<
-        (Option<LogId<NodeId>>, StoredMembership<NodeId, BasicNode>),
-        openraft::StorageError<NodeId>,
-    > {
+    ) -> Result<(Option<LogId<NodeId>>, StoredMembership<NodeId, BasicNode>), openraft::StorageError<NodeId>> {
         let d = self.0.read().unwrap();
         Ok((d.last_applied, d.last_membership.clone()))
     }
 
-    async fn apply<I>(
-        &mut self,
-        entries: I,
-    ) -> Result<Vec<ClientResponse>, openraft::StorageError<NodeId>>
+    async fn apply<I>(&mut self, entries: I) -> Result<Vec<ClientResponse>, openraft::StorageError<NodeId>>
     where
         I: IntoIterator<Item = Entry<TypeConfig>> + Send,
     {
@@ -429,9 +404,7 @@ impl RaftStateMachine<TypeConfig> for StateMachine {
         self.clone()
     }
 
-    async fn begin_receiving_snapshot(
-        &mut self,
-    ) -> Result<Box<Cursor<Vec<u8>>>, openraft::StorageError<NodeId>> {
+    async fn begin_receiving_snapshot(&mut self) -> Result<Box<Cursor<Vec<u8>>>, openraft::StorageError<NodeId>> {
         Ok(Box::new(Cursor::new(Vec::new())))
     }
 
@@ -445,7 +418,10 @@ impl RaftStateMachine<TypeConfig> for StateMachine {
         if let Some(disk) = &d.disk {
             let stored = StoredSnapshot { meta: meta.clone(), data: snapshot.get_ref().clone() };
             disk.save_snapshot(&stored).map_err(|e| {
-                openraft::StorageIOError::write_snapshot(Some(meta.signature()), openraft::AnyError::error(format!("{e:#}")))
+                openraft::StorageIOError::write_snapshot(
+                    Some(meta.signature()),
+                    openraft::AnyError::error(format!("{e:#}")),
+                )
             })?;
         }
         // A snapshot is how late joiners receive replicated state that has been
@@ -454,9 +430,7 @@ impl RaftStateMachine<TypeConfig> for StateMachine {
         Ok(())
     }
 
-    async fn get_current_snapshot(
-        &mut self,
-    ) -> Result<Option<Snapshot<TypeConfig>>, openraft::StorageError<NodeId>> {
+    async fn get_current_snapshot(&mut self) -> Result<Option<Snapshot<TypeConfig>>, openraft::StorageError<NodeId>> {
         let d = self.0.read().unwrap();
         if d.last_applied.is_none() {
             return Ok(None);
@@ -471,9 +445,6 @@ impl RaftStateMachine<TypeConfig> for StateMachine {
                 d.last_applied.map_or(0, |l| l.index)
             ),
         };
-        Ok(Some(Snapshot {
-            meta,
-            snapshot: Box::new(Cursor::new(data)),
-        }))
+        Ok(Some(Snapshot { meta, snapshot: Box::new(Cursor::new(data)) }))
     }
 }

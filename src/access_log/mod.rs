@@ -103,11 +103,7 @@ impl AccessLogger {
                 tracing::error!(dir = cfg.dir, error = %e, "failed to create access log directory");
             }
         }
-        Self {
-            enabled: cfg.enabled,
-            dir: cfg.dir.clone(),
-            files: Mutex::new(HashMap::new()),
-        }
+        Self { enabled: cfg.enabled, dir: cfg.dir.clone(), files: Mutex::new(HashMap::new()) }
     }
 
     /// Whether entries are written at all; callers skip building them when not.

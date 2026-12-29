@@ -162,7 +162,10 @@ pub fn adopt_region(fd: std::os::fd::RawFd, cfg: &Config) -> anyhow::Result<()> 
     // SAFETY: the previous binary's memfd, open across the exec.
     let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
     match Region::adopt(owned) {
-        Ok(region) if region.layout().stripes == layout_for(GENERATION_SLOTS * slot_width(cfg.keel.workers) + 1, estimate(cfg)).stripes => {
+        Ok(region)
+            if region.layout().stripes
+                == layout_for(GENERATION_SLOTS * slot_width(cfg.keel.workers) + 1, estimate(cfg)).stripes =>
+        {
             region.global(G_WORKERS_CONFIGURED).store(cfg.keel.workers as u64, Ordering::Relaxed);
             REGION.set(region).map_err(|_| anyhow::anyhow!("metrics region created twice"))
         }
@@ -292,7 +295,10 @@ fn first_cell(family: F, labels: &[&str]) -> Option<u32> {
     if found.is_none() {
         region().global(G_DROPPED).fetch_add(1, Ordering::Relaxed);
         if !FULL_LOGGED.swap(true, Ordering::Relaxed) {
-            warn!(metric = FAMILIES[family as usize].name, "metrics: shared memory region full, new series are not recorded");
+            warn!(
+                metric = FAMILIES[family as usize].name,
+                "metrics: shared memory region full, new series are not recorded"
+            );
         }
     }
     cache.lock().unwrap().insert(key, found);
@@ -380,7 +386,11 @@ struct StatusCounters {
 
 impl StatusCounters {
     fn new(family: F, a: &str, b: &str) -> Self {
-        StatusCounters { family, labels: [a.to_owned(), b.to_owned()], cells: (0..1000).map(|_| AtomicU32::new(0)).collect() }
+        StatusCounters {
+            family,
+            labels: [a.to_owned(), b.to_owned()],
+            cells: (0..1000).map(|_| AtomicU32::new(0)).collect(),
+        }
     }
 
     fn inc(&self, status: u16) {
@@ -651,7 +661,8 @@ fn render_from(region: &Region) -> String {
                 }
             }
         });
-        let slot = merged.entry(s.key[0]).or_default().entry(s.key[1..].to_vec()).or_insert_with(|| vec![0; s.cells as usize]);
+        let slot =
+            merged.entry(s.key[0]).or_default().entry(s.key[1..].to_vec()).or_insert_with(|| vec![0; s.cells as usize]);
         for (into, v) in slot.iter_mut().zip(values) {
             *into = match family.kind {
                 Kind::State(Merge::Min) if *into != 0 && v != 0 => (*into).min(v),
@@ -807,13 +818,14 @@ pub struct MetricsServer {
 
 impl MetricsServer {
     pub async fn serve(self, shutdown: &mut tokio::sync::watch::Receiver<bool>) {
-        let listener = match self.listener.set_nonblocking(true).and_then(|()| tokio::net::TcpListener::from_std(self.listener)) {
-            Ok(l) => l,
-            Err(e) => {
-                error!(error = %e, "metrics: cannot serve the inherited listener");
-                return;
-            }
-        };
+        let listener =
+            match self.listener.set_nonblocking(true).and_then(|()| tokio::net::TcpListener::from_std(self.listener)) {
+                Ok(l) => l,
+                Err(e) => {
+                    error!(error = %e, "metrics: cannot serve the inherited listener");
+                    return;
+                }
+            };
         if let Ok(addr) = listener.local_addr() {
             info!(address = %addr, "metrics: serving");
         }
@@ -881,8 +893,14 @@ mod tests {
         add(&r, F::REQUESTS, &["web", "a.test", "200"], &[1, 2, 3]);
         add(&r, F::ACTIVE_CONNECTIONS, &["web", "10.0.0.1:80"], &[2, (-1i64) as u64, 0]);
         let text = render_from(&r);
-        assert_eq!(line(&text, "keel_requests_total{"), Some(r#"keel_requests_total{pool="web",vhost="a.test",status="200"} 6"#));
-        assert_eq!(line(&text, "keel_active_connections{"), Some(r#"keel_active_connections{pool="web",backend="10.0.0.1:80"} 1"#));
+        assert_eq!(
+            line(&text, "keel_requests_total{"),
+            Some(r#"keel_requests_total{pool="web",vhost="a.test",status="200"} 6"#)
+        );
+        assert_eq!(
+            line(&text, "keel_active_connections{"),
+            Some(r#"keel_active_connections{pool="web",backend="10.0.0.1:80"} 1"#)
+        );
         assert!(text.contains("# TYPE keel_requests_total counter"));
     }
 
@@ -962,11 +980,26 @@ mod tests {
         r.cell(1, first + HISTOGRAM_CELLS as u32 - 1).store(20_000_000, Ordering::Relaxed);
         let text = render_from(&r);
         let p = r#"keel_request_duration_seconds"#;
-        assert_eq!(line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="0.005"}}"#)).unwrap().rsplit(' ').next(), Some("1"));
-        assert_eq!(line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="10"}}"#)).unwrap().rsplit(' ').next(), Some("1"));
-        assert_eq!(line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="+Inf"}}"#)).unwrap().rsplit(' ').next(), Some("2"));
-        assert_eq!(line(&text, &format!("{p}_sum")), Some(r#"keel_request_duration_seconds_sum{pool="web",vhost="*"} 20.001"#));
-        assert_eq!(line(&text, &format!("{p}_count")), Some(r#"keel_request_duration_seconds_count{pool="web",vhost="*"} 2"#));
+        assert_eq!(
+            line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="0.005"}}"#)).unwrap().rsplit(' ').next(),
+            Some("1")
+        );
+        assert_eq!(
+            line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="10"}}"#)).unwrap().rsplit(' ').next(),
+            Some("1")
+        );
+        assert_eq!(
+            line(&text, &format!(r#"{p}_bucket{{pool="web",vhost="*",le="+Inf"}}"#)).unwrap().rsplit(' ').next(),
+            Some("2")
+        );
+        assert_eq!(
+            line(&text, &format!("{p}_sum")),
+            Some(r#"keel_request_duration_seconds_sum{pool="web",vhost="*"} 20.001"#)
+        );
+        assert_eq!(
+            line(&text, &format!("{p}_count")),
+            Some(r#"keel_request_duration_seconds_count{pool="web",vhost="*"} 2"#)
+        );
     }
 
     #[test]
@@ -992,7 +1025,12 @@ mod tests {
     #[test]
     fn worker_health_is_always_exported() {
         let text = render_from(&region(1));
-        for name in ["keel_worker_restarts_total{reason=\"signal\"} 0", "keel_workers 0", "keel_workers_unresponsive 0", "keel_metrics_series_dropped_total 0"] {
+        for name in [
+            "keel_worker_restarts_total{reason=\"signal\"} 0",
+            "keel_workers 0",
+            "keel_workers_unresponsive 0",
+            "keel_metrics_series_dropped_total 0",
+        ] {
             assert!(text.contains(name), "{name} missing");
         }
     }

@@ -5,16 +5,16 @@ mod backend;
 mod cache;
 mod cluster;
 mod config;
+mod control;
 mod dns;
 mod drain;
-mod control;
 mod health;
 mod l4;
 mod metrics;
 mod process;
-mod shm;
 mod proxy;
 mod proxy_protocol;
+mod shm;
 #[cfg(test)]
 mod testutil;
 mod tls;
@@ -155,9 +155,7 @@ enum ConfigCommand {
     /// Push the node's config directory as the next version (same as SIGHUP)
     Reload,
     /// Push a config directory (or a single file, as its keel.hcl) as the next version
-    Push {
-        file: String,
-    },
+    Push { file: String },
     /// Check that the node file and its config directory load as a start or
     /// reload would. Silent: exit 0 when they can go live, 1 (error on stderr)
     /// when not
@@ -202,9 +200,14 @@ fn main() -> Result<()> {
 }
 
 fn run_server(cli: &Cli) -> Result<()> {
-    let cfg = config::load(&cli.config)
-        .with_context(|| format!("failed to load config: {}", cli.config))?;
-    info!(workers = cfg.keel.workers, user = cfg.keel.user, control_user = cfg.keel.control_user, config = cli.config, "starting keel");
+    let cfg = config::load(&cli.config).with_context(|| format!("failed to load config: {}", cli.config))?;
+    info!(
+        workers = cfg.keel.workers,
+        user = cfg.keel.user,
+        control_user = cfg.keel.control_user,
+        config = cli.config,
+        "starting keel"
+    );
     process::run(cfg, cli.force_new_cluster)
 }
 
@@ -243,9 +246,7 @@ fn run_cli(cmd: &Command, cli: &Cli) -> Result<()> {
         Command::Upgrade => client::message(&mut stream, &ControlRequest::Upgrade, json),
         Command::Backend { command } => match command {
             BackendCommand::List { pool } => client::backend_list(&mut stream, pool, json),
-            BackendCommand::Drain { address, wait } => {
-                client::backend_drain(&mut stream, address, *wait, json)
-            }
+            BackendCommand::Drain { address, wait } => client::backend_drain(&mut stream, address, *wait, json),
             BackendCommand::Activate { address } => {
                 client::message(&mut stream, &ControlRequest::BackendActivate { address: address.clone() }, json)
             }
@@ -284,9 +285,7 @@ fn connect_socket(socket: &str) -> Result<std::os::unix::net::UnixStream> {
 /// Runs on the node (needs the CA key on disk); the output goes to the
 /// operator's workstation or CI secret store.
 fn cli_credentials_create(cli: &Cli, name: &str, endpoint: &str) -> Result<()> {
-    if name.is_empty()
-        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'@'))
-    {
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'@')) {
         anyhow::bail!("operator name must be non-empty and contain only [A-Za-z0-9.-_@]");
     }
 

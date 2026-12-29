@@ -125,7 +125,12 @@ impl Region {
         if read != 40 || head[0] != MAGIC {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "not a keel metrics region"));
         }
-        let layout = Layout { stripes: head[1] as usize, cells: head[2] as usize, slots: head[3] as usize, arena: head[4] as usize };
+        let layout = Layout {
+            stripes: head[1] as usize,
+            cells: head[2] as usize,
+            slots: head[3] as usize,
+            arena: head[4] as usize,
+        };
         map(layout, Some(fd))
     }
 
@@ -160,7 +165,9 @@ impl Region {
         let l = &self.layout;
         assert!(stripe < l.stripes && (cell as usize) < l.cells);
         // SAFETY: bounds checked above; stripes are 64-byte aligned.
-        unsafe { &*self.base.as_ptr().add(l.stripes_at() + stripe * l.stripe_len() + cell as usize * 8).cast::<AtomicU64>() }
+        unsafe {
+            &*self.base.as_ptr().add(l.stripes_at() + stripe * l.stripe_len() + cell as usize * 8).cast::<AtomicU64>()
+        }
     }
 
     fn record(&self, offset: u32) -> Series<'_> {
@@ -286,7 +293,8 @@ fn map(layout: Layout, fd: Option<std::os::fd::OwnedFd>) -> io::Result<Region> {
     }
     let raw = fd.as_ref().map_or(-1, AsRawFd::as_raw_fd);
     // SAFETY: a fresh shared mapping of our own fd, or anonymous.
-    let ptr = unsafe { libc::mmap(std::ptr::null_mut(), layout.len(), libc::PROT_READ | libc::PROT_WRITE, flags, raw, 0) };
+    let ptr =
+        unsafe { libc::mmap(std::ptr::null_mut(), layout.len(), libc::PROT_READ | libc::PROT_WRITE, flags, raw, 0) };
     if ptr == libc::MAP_FAILED {
         return Err(io::Error::last_os_error());
     }
@@ -362,7 +370,9 @@ mod tests {
 
     #[test]
     fn concurrent_adders_agree_on_one_series() {
-        let r = std::sync::Arc::new(Region::create(Layout { stripes: 1, cells: 4096, slots: 1024, arena: 64 * 1024 }).unwrap());
+        let r = std::sync::Arc::new(
+            Region::create(Layout { stripes: 1, cells: 4096, slots: 1024, arena: 64 * 1024 }).unwrap(),
+        );
         let firsts: Vec<Vec<u32>> = (0..8)
             .map(|_| {
                 let r = r.clone();

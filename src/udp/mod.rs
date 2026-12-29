@@ -24,9 +24,9 @@ pub mod handover;
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -233,7 +233,15 @@ impl UdpProxyService {
     }
 
     /// A flow over `upstream`, its reply task started.
-    fn flow(&self, downstream: &Arc<UdpSocket>, reply_to: SocketAddr, backend: SocketAddr, upstream: Arc<UdpSocket>, counters: UdpSeries, now: Instant) -> Flow {
+    fn flow(
+        &self,
+        downstream: &Arc<UdpSocket>,
+        reply_to: SocketAddr,
+        backend: SocketAddr,
+        upstream: Arc<UdpSocket>,
+        counters: UdpSeries,
+        now: Instant,
+    ) -> Flow {
         let stats = Arc::new(FlowStats::new(now));
         let reply_task = tokio::spawn(reply_loop(
             Arc::clone(&upstream),
@@ -279,7 +287,12 @@ impl UdpProxyService {
             let counters = *entry.series().udp();
             flows.insert(m.client, self.flow(downstream, m.reply_to, m.backend, upstream, counters, now));
         }
-        info!(listener = self.listener, address = self.address, flows = n, "udp: took over the replaced worker's flows");
+        info!(
+            listener = self.listener,
+            address = self.address,
+            flows = n,
+            "udp: took over the replaced worker's flows"
+        );
     }
 
     /// Replaced by a newer generation: its worker of the same index takes
@@ -297,8 +310,15 @@ impl UdpProxyService {
         }
         let path = self.handover.clone();
         match tokio::task::spawn_blocking(move || handover::send(&path, moving)).await {
-            Ok(Ok(n)) => info!(listener = self.listener, address = self.address, flows = n, "udp: flows handed to the new worker"),
-            Ok(Err(e)) => warn!(listener = self.listener, address = self.address, error = %e, "udp: no new worker took the flows"),
+            Ok(Ok(n)) => info!(
+                listener = self.listener,
+                address = self.address,
+                flows = n,
+                "udp: flows handed to the new worker"
+            ),
+            Ok(Err(e)) => {
+                warn!(listener = self.listener, address = self.address, error = %e, "udp: no new worker took the flows")
+            }
             Err(_) => {}
         }
     }

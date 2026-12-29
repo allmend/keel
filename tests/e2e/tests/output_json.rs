@@ -68,7 +68,10 @@ fn run(stack: &Stack, args: &[&str]) -> Result<(Option<i32>, Vec<Value>)> {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines = stdout
         .lines()
-        .map(|l| serde_json::from_str(l).with_context(|| format!("{args:?}: not JSON: {l:?}\nstderr: {}", String::from_utf8_lossy(&out.stderr))))
+        .map(|l| {
+            serde_json::from_str(l)
+                .with_context(|| format!("{args:?}: not JSON: {l:?}\nstderr: {}", String::from_utf8_lossy(&out.stderr)))
+        })
         .collect::<Result<_>>()?;
     Ok((out.status.code(), lines))
 }
@@ -83,7 +86,8 @@ fn one(stack: &Stack, args: &[&str]) -> Result<Value> {
 #[test]
 #[ignore = "needs Docker"]
 fn every_command_prints_json() -> Result<()> {
-    let node_for_broken = NODE.replace("  group   = \"nogroup\"\n", "  group   = \"nogroup\"\n\n  config_dir = \"/broken\"\n");
+    let node_for_broken =
+        NODE.replace("  group   = \"nogroup\"\n", "  group   = \"nogroup\"\n\n  config_dir = \"/broken\"\n");
     let stack = Stack::up(
         "output-json",
         COMPOSE,
@@ -127,12 +131,18 @@ fn every_command_prints_json() -> Result<()> {
     let (code, lines) = run(&stack, &["keel", "-o", "json", "config", "validate", "/broken-node.hcl"])?;
     assert_eq!(code, Some(1));
     assert_eq!(lines[0]["valid"], false, "{lines:?}");
-    assert!(lines[0]["error"].as_str().is_some_and(|e| e.contains("/broken/keel.hcl:2:3: unknown attribute `algorithmn`")), "{lines:?}");
+    assert!(
+        lines[0]["error"].as_str().is_some_and(|e| e.contains("/broken/keel.hcl:2:3: unknown attribute `algorithmn`")),
+        "{lines:?}"
+    );
 
     // Credentials as JSON, and keelctl with a keelconfig.
     let creds = one(&stack, &["keel", "-o", "json", "credentials", "create", "ops", "--endpoint", "127.0.0.1:10789"])?;
     assert_eq!(creds["endpoint"], "127.0.0.1:10789", "{creds}");
-    let out = stack.exec("keel", &["bash", "-c", "keel credentials create ops --endpoint 127.0.0.1:10789 > /tmp/keelconfig 2>/dev/null"])?;
+    let out = stack.exec(
+        "keel",
+        &["bash", "-c", "keel credentials create ops --endpoint 127.0.0.1:10789 > /tmp/keelconfig 2>/dev/null"],
+    )?;
     assert!(out.status.success());
     let remote = one(&stack, &["keelctl", "-c", "/tmp/keelconfig", "-o", "json", "status"])?;
     assert_eq!(remote["pools"], status["pools"], "keelctl prints what keel prints");

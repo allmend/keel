@@ -66,7 +66,11 @@ vhost "*" {
 /// Workers of the current generation, as the master counts them.
 fn sample(stack: &Stack, name: &str) -> Result<f64> {
     let (_, body) = http_get(stack.addr("keel", 10790)?, "metrics", "/metrics")?;
-    Ok(body.lines().find(|l| l.starts_with(&format!("{name} "))).and_then(|l| l.rsplit(' ').next()?.parse().ok()).unwrap_or(-1.0))
+    Ok(body
+        .lines()
+        .find(|l| l.starts_with(&format!("{name} ")))
+        .and_then(|l| l.rsplit(' ').next()?.parse().ok())
+        .unwrap_or(-1.0))
 }
 
 /// One keep-alive HTTP request on `sock`: its status line.
@@ -125,7 +129,9 @@ fn a_new_listener_starts_new_workers_without_cutting_connections() -> Result<()>
     assert!(started.elapsed() < Duration::from_secs(30));
     // An old worker with nothing open is gone at once; the one holding the
     // TCP connection drains.
-    wait_until("an old worker draining", Duration::from_secs(10), || Ok((sample(&stack, "keel_workers_draining")? >= 1.0).then_some(())))?;
+    wait_until("an old worker draining", Duration::from_secs(10), || {
+        Ok((sample(&stack, "keel_workers_draining")? >= 1.0).then_some(()))
+    })?;
     assert_eq!(sample(&stack, "keel_workers")?, 2.0);
 
     // Nothing in flight was cut.
@@ -135,7 +141,9 @@ fn a_new_listener_starts_new_workers_without_cutting_connections() -> Result<()>
 
     // The old workers finish once their last connection closes.
     drop(held);
-    wait_until("old workers gone", Duration::from_secs(10), || Ok((sample(&stack, "keel_workers_draining")? == 0.0).then_some(())))?;
+    wait_until("old workers gone", Duration::from_secs(10), || {
+        Ok((sample(&stack, "keel_workers_draining")? == 0.0).then_some(()))
+    })?;
     assert_eq!(sample(&stack, "keel_worker_replacements_failed_total")?, 0.0);
     let logs = stack.logs("keel")?;
     assert!(logs.contains("master: new workers ready; the replaced ones drain"), "{logs}");
