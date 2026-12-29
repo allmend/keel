@@ -7,6 +7,14 @@ use std::os::unix::fs::MetadataExt;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The current UTC time as an access-log timestamp:
+/// `2026-12-29T13:05:01.123Z`, milliseconds, always `Z`.
+pub fn timestamp_now() -> String {
+    const FORMAT: &[time::format_description::FormatItem<'static>] =
+        time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z");
+    time::OffsetDateTime::now_utc().format(FORMAT).unwrap_or_default()
+}
+
 /// How often an open log file is checked against its path, to notice
 /// rotation.
 const ROTATION_CHECK: Duration = Duration::from_secs(1);
@@ -226,6 +234,16 @@ fn sanitize_vhost(vhost: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timestamp_is_utc_with_milliseconds() {
+        let t = timestamp_now();
+        assert_eq!(t.len(), "2026-12-29T13:05:01.123Z".len(), "{t}");
+        let b = t.as_bytes();
+        for (i, c) in [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':'), (19, b'.'), (23, b'Z')] {
+            assert_eq!(b[i], c, "{t}");
+        }
+    }
 
     #[test]
     fn a_rotated_file_is_reopened_at_its_path() {

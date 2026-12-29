@@ -27,7 +27,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use pingora::apps::ServerApp;
 use pingora::protocols::Stream;
 use pingora::server::ShutdownWatch;
@@ -169,7 +168,7 @@ impl TcpProxyApp {
     fn log(&self, client_addr: Option<String>, backend: Option<SocketAddr>, out: &Outcome, started: std::time::Instant) {
         let tls = out.tls.clone().unwrap_or_default();
         self.access_logger.log_tcp(&TcpLogEntry {
-            timestamp: Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+            timestamp: crate::access_log::timestamp_now(),
             r#type: match self.mode {
                 TlsMode::Passthrough => "tcp",
                 TlsMode::Terminate | TlsMode::Reencrypt => "tls",

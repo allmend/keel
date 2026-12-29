@@ -30,7 +30,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::Utc;
 use pingora::server::ShutdownWatch;
 use pingora::services::background::BackgroundService;
 use tokio::net::UdpSocket;
@@ -399,7 +398,7 @@ impl UdpProxyService {
         let now = Instant::now();
         for (reason, d) in drops.0.drain() {
             self.access_logger.log_udp(&UdpLogEntry {
-                timestamp: Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+                timestamp: crate::access_log::timestamp_now(),
                 r#type: "udp",
                 client_addr: d.last_client.to_string(),
                 listener: self.listener.clone(),
@@ -417,7 +416,7 @@ impl UdpProxyService {
 
     fn log(&self, client: SocketAddr, backend: Option<SocketAddr>, stats: &FlowStats, error: Option<&str>) {
         self.access_logger.log_udp(&UdpLogEntry {
-            timestamp: Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+            timestamp: crate::access_log::timestamp_now(),
             r#type: "udp",
             client_addr: client.to_string(),
             listener: self.listener.clone(),

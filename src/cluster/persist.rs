@@ -175,7 +175,9 @@ impl Disk {
 /// Move a store Keel cannot use out of the way, keeping it for inspection.
 /// Returns where it went.
 pub fn set_aside(dir: &Path, reason: &str) -> Result<PathBuf> {
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
+    let stamp = time::OffsetDateTime::now_utc()
+        .format(time::macros::format_description!("[year][month][day]T[hour][minute][second]Z"))
+        .unwrap_or_default();
     let name = format!("{}.{reason}-{stamp}", dir.file_name().and_then(|n| n.to_str()).unwrap_or("raft"));
     let aside = dir.with_file_name(name);
     std::fs::rename(dir, &aside).with_context(|| format!("cannot move {} to {}", dir.display(), aside.display()))?;

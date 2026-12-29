@@ -9,7 +9,6 @@ use crate::{
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use bytes::Bytes;
-use chrono::Utc;
 use ipnet::IpNet;
 use pingora::{
     cache::{
@@ -849,7 +848,7 @@ impl ProxyHttp for KProxy {
 
         let entry = AccessLogEntry {
             r#type: "http",
-            timestamp: Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+            timestamp: crate::access_log::timestamp_now(),
             method: std::mem::take(&mut ctx.method),
             uri: std::mem::take(&mut ctx.uri),
             protocol: std::mem::take(&mut ctx.protocol),
